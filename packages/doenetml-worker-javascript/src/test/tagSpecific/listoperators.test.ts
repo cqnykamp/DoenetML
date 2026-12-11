@@ -3,6 +3,7 @@ import { createTestCore, ResolvePathToNodeIdx } from "../utils/test-core";
 import { updateMathInputValue } from "../utils/actions";
 import { PublicDoenetMLCore } from "../../CoreWorker";
 import { getDiagnosticsByType } from "../utils/diagnostics";
+import { principle } from "../principles/principle";
 
 const Mock = vi.fn();
 vi.stubGlobal("postMessage", Mock);
@@ -516,6 +517,7 @@ describe("List operator tag tests @group4", async () => {
                 text: stateVariables[await resolvePathToNodeIdx(name)]
                     .stateValues.text,
                 warnings: d.warnings.map((w) => w.message),
+                infos: d.infos.map((i) => i.message),
             };
         }
 
@@ -717,14 +719,20 @@ describe("List operator tag tests @group4", async () => {
             expect(none.warnings.filter(notSorted)).eqls([]);
         });
 
-        it("text out of alphabetical order is unsorted", async () => {
-            const { text, warnings } = await resultsFor(`
+        it(
+            "text out of alphabetical order is unsorted",
+            { tags: principle("DIAGNOSTICS-2.2") },
+            async () => {
+                const { text, warnings } = await resultsFor(`
     <textList name="tl">apple pear fig</textList>
     <p name="p"><searchSorted type="text" target="cherry">$tl</searchSorted></p>
     `);
-            expect(text).eq("0");
-            expect(warnings.filter(notSorted).length).eq(1);
-        });
+                expect(text).eq("0");
+                // values from a reference to a list written as literals can't
+                // change, so it is a warning (DIAGNOSTICS-2.2)
+                expect(warnings.filter(notSorted).length).eq(1);
+            },
+        );
 
         it("sortedness is judged by the comparison the search will use", async () => {
             // Read as text, `2 10` is out of order even though it is in
@@ -740,25 +748,34 @@ describe("List operator tag tests @group4", async () => {
         it("each target is judged by its own comparison", async () => {
             // One operator, two comparisons: the numeric target compares
             // numerically against a list that is in numerical order and gets a
-            // position, while the non-numeric one compares as text against a
-            // list that is not in text order and gets 0.
+            // position. The non-numeric one is ordered as `<sort>` orders
+            // maths, those with a numerical value first, by it, and the others
+            // after them (D46 part 1 item 8): the list is in that order too,
+            // and `b` goes after both. As text, `2 10` is out of order, and
+            // `type="text"` gets 0.
             const { text, warnings } = await resultsFor(`
     <p name="p"><searchSorted type="math" target="5 b">2 10</searchSorted></p>
     `);
-            expect(text).eq("2, 0");
-            expect(warnings.filter(notSorted).length).eq(1);
+            expect(text).eq("2, 3");
+            expect(warnings.filter(notSorted).length).eq(0);
         });
 
-        it("many targets on an unsorted list report once", async () => {
-            // The list is one fact about the document however many targets ask
-            // about it, and the queue keeps every distinct message forever.
-            const { text, warnings } = await resultsFor(`
+        it(
+            "many targets on an unsorted list report once",
+            { tags: principle("DIAGNOSTICS-2.2") },
+            async () => {
+                // The list is one fact about the document however many targets ask
+                // about it, so it is reported once, not once per target.
+                const { text, warnings } = await resultsFor(`
     <numberList name="targets">1 2 3 4 5</numberList>
     <p name="p"><searchSorted target="$targets">10 30 20</searchSorted></p>
     `);
-            expect(text).eq("0, 0, 0, 0, 0");
-            expect(warnings.filter(notSorted).length).eq(1);
-        });
+                expect(text).eq("0, 0, 0, 0, 0");
+                // the target comes from a reference to literals, which can't
+                // change, so it is a warning (DIAGNOSTICS-2.2)
+                expect(warnings.filter(notSorted).length).eq(1);
+            },
+        );
 
         it("a value that is not a number neither confirms nor refutes sortedness", async () => {
             // `x` compares neither above nor below anything, so there is no
@@ -773,40 +790,61 @@ describe("List operator tag tests @group4", async () => {
             expect(warnings.filter(notSorted)).eqls([]);
         });
 
-        it("a value that is not a number does not hide the disorder around it", async () => {
-            // `1` and `9` are still compared with each other across the `x`
-            // between them. Comparing only neighbors would find no inversion
-            // — every comparison involving `x` is `NaN`, and `NaN > 0` is
-            // false — and answer 2, a position in no arrangement of this list.
-            const { text, warnings } = await resultsFor(`
+        it(
+            "a value that is not a number does not hide the disorder around it",
+            { tags: principle("DIAGNOSTICS-2.2") },
+            async () => {
+                // `1` and `9` are still compared with each other across the `x`
+                // between them. Comparing only neighbors would find no inversion
+                // — every comparison involving `x` is `NaN`, and `NaN > 0` is
+                // false — and answer 2, a position in no arrangement of this list.
+                const { text, warnings } = await resultsFor(`
     <numberList name="nl">9 x 1</numberList>
     <p name="p"><searchSorted target="4">$nl</searchSorted></p>
     `);
-            expect(text).eq("0");
-            expect(warnings.filter(notSorted).length).eq(1);
-        });
+                expect(text).eq("0");
+                // values from a reference to a list written as literals can't
+                // change, so it is a warning (DIAGNOSTICS-2.2)
+                expect(warnings.filter(notSorted).length).eq(1);
+            },
+        );
 
-        it("a math that is not a real number takes no part in the ordering either", async () => {
-            // A list of `<math>` values is compared numerically, and `i` is a
-            // `<math>` like the others — but it evaluates to something that is
-            // not a number, so it compares with nothing, exactly as a number
-            // that does not parse does. The 9 and the 1 on either side of it
-            // are still compared with each other.
-            const { text, warnings } = await resultsFor(`
+        it(
+            "a math that is not a real number is ordered after the numbers, as `x` is",
+            { tags: principle("DIAGNOSTICS-2.2") },
+            async () => {
+                // `i` evaluates to something that is not a real number, so, as
+                // `x`, it has no numerical value: `<sort>` puts it after the
+                // numbers, by its text (D46 part 1 item 8, amended December
+                // 2026), and `<searchSorted>` asks for that order.
+                const { text, warnings } = await resultsFor(`
     <mathList name="ml">9 i 1</mathList>
     <p name="p"><searchSorted target="4">$ml</searchSorted></p>
     `);
-            expect(text).eq("0");
-            expect(warnings.filter(notSorted).length).eq(1);
+                expect(text).eq("0");
+                // values from a reference to a list written as literals can't
+                // change, so it is a warning (DIAGNOSTICS-2.2)
+                expect(warnings.filter(notSorted).length).eq(1);
 
-            // And in order it is passed over rather than reported, as `x` is.
-            const inOrder = await resultsFor(`
-    <mathList name="ml">1 i 9</mathList>
+                // Between two numbers it is out of that order, as `x` is.
+                for (const middle of ["i", "x"]) {
+                    const between = await resultsFor(`
+    <mathList name="ml">1 ${middle} 9</mathList>
     <p name="p"><searchSorted target="4">$ml</searchSorted></p>
     `);
-            expect(inOrder.text).eq("2");
-            expect(inOrder.warnings.filter(notSorted)).eqls([]);
-        });
+                    expect(between.text).eq("0");
+                    expect(between.warnings.filter(notSorted).length).eq(1);
+                }
+
+                // After them it is in order.
+                const inOrder = await resultsFor(`
+    <mathList name="ml">1 9 i</mathList>
+    <p name="p"><searchSorted target="4">$ml</searchSorted></p>
+    `);
+                expect(inOrder.text).eq("2");
+                expect(inOrder.warnings.filter(notSorted)).eqls([]);
+            },
+        );
 
         it("the position steps over a value that is not a number", async () => {
             // 10 belongs after the 9, which is the last of four entries, so
@@ -830,38 +868,43 @@ describe("List operator tag tests @group4", async () => {
             expect(between.warnings.filter(notSorted)).eqls([]);
         });
 
-        it("sorting the values first restores the position", async () => {
-            // The remedy the warning names, and the shape of the reference
-            // page's example.
-            const { core, resolvePathToNodeIdx } = await createTestCore({
-                doenetML: `
+        it(
+            "sorting the values first restores the position",
+            { tags: principle("DIAGNOSTICS-2.2") },
+            async () => {
+                // The remedy the warning names, and the shape of the reference
+                // page's example.
+                const { core, resolvePathToNodeIdx } = await createTestCore({
+                    doenetML: `
     <numberList name="scores">30 87 75 147</numberList>
     <sort name="sorted">$scores</sort>
     <p name="pRaw"><searchSorted target="80">$scores</searchSorted></p>
     <p name="pSorted"><searchSorted target="80">$sorted</searchSorted></p>
     `,
-            });
+                });
 
-            await expectText({
-                core,
-                resolvePathToNodeIdx,
-                name: "pRaw",
-                text: "0",
-            });
-            await expectText({
-                core,
-                resolvePathToNodeIdx,
-                name: "pSorted",
-                text: "3",
-            });
+                await expectText({
+                    core,
+                    resolvePathToNodeIdx,
+                    name: "pRaw",
+                    text: "0",
+                });
+                await expectText({
+                    core,
+                    resolvePathToNodeIdx,
+                    name: "pSorted",
+                    text: "3",
+                });
 
-            // The page says the first one warns; the second must not add a
-            // second warning of its own.
-            const warnings = getDiagnosticsByType(core).warnings.map(
-                (w) => w.message,
-            );
-            expect(warnings.filter(notSorted).length).eq(1);
-        });
+                // The page says the first one warns, as its values come from a
+                // list written as literals (DIAGNOSTICS-2.2); the second must not add a
+                // second warning of its own.
+                const reported = getDiagnosticsByType(core).warnings.map(
+                    (w) => w.message,
+                );
+                expect(reported.filter(notSorted).length).eq(1);
+            },
+        );
 
         it("indexOf is unaffected by an unsorted list", async () => {
             // `<indexOf>` asks whether a value is present, which needs no
@@ -873,47 +916,56 @@ describe("List operator tag tests @group4", async () => {
             expect(warnings.filter(notSorted)).eqls([]);
         });
 
-        it("a list that goes out of order and back reports once and answers again", async () => {
-            // The queue is append-only, so a list that is unsorted only in
-            // passing keeps the message; what must not happen is a second
-            // entry for the second time it happens, and the operator must
-            // answer again once the order is restored.
-            const { core, resolvePathToNodeIdx } = await createTestCore({
-                doenetML: `
+        it(
+            "a list that goes out of order reports an info while it is, and answers again",
+            { tags: principle("DIAGNOSTICS-2.2") },
+            async () => {
+                // A list unsorted only in passing, from an input, gives an info
+                // while it is (DIAGNOSTICS-2.2), one however often it happens, gone once
+                // the order is restored, and the operator answers again.
+                const { core, resolvePathToNodeIdx } = await createTestCore({
+                    doenetML: `
     <mathInput name="mi" prefill="5" />
     <numberList name="nl">1 $mi 9</numberList>
     <p name="p"><searchSorted target="4">$nl</searchSorted></p>
     `,
-            });
-
-            await expectText({
-                core,
-                resolvePathToNodeIdx,
-                name: "p",
-                text: "2",
-            });
-
-            for (const latex of ["0", "5", "0", "5"]) {
-                await updateMathInputValue({
-                    latex,
-                    componentIdx: await resolvePathToNodeIdx("mi"),
-                    core,
                 });
-                await core.returnAllStateVariables(false, true);
-            }
 
-            await expectText({
-                core,
-                resolvePathToNodeIdx,
-                name: "p",
-                text: "2",
-            });
+                await expectText({
+                    core,
+                    resolvePathToNodeIdx,
+                    name: "p",
+                    text: "2",
+                });
 
-            const warnings = getDiagnosticsByType(core).warnings.map(
-                (w) => w.message,
-            );
-            expect(warnings.filter(notSorted).length).eq(1);
-        });
+                function unsortedReports() {
+                    const { warnings, infos } = getDiagnosticsByType(core);
+                    expect(
+                        warnings.map((w) => w.message).filter(notSorted),
+                    ).eqls([]);
+                    return infos.map((i) => i.message).filter(notSorted).length;
+                }
+
+                for (const latex of ["0", "5", "0", "5"]) {
+                    await updateMathInputValue({
+                        latex,
+                        componentIdx: await resolvePathToNodeIdx("mi"),
+                        core,
+                    });
+                    await core.returnAllStateVariables(false, true);
+                    expect(unsortedReports()).eq(latex === "0" ? 1 : 0);
+                }
+
+                await expectText({
+                    core,
+                    resolvePathToNodeIdx,
+                    name: "p",
+                    text: "2",
+                });
+
+                expect(unsortedReports()).eq(0);
+            },
+        );
     });
 
     describe("index-returning operators", async () => {
@@ -1243,12 +1295,15 @@ describe("List operator tag tests @group4", async () => {
             });
         });
 
-        it("a list of targets gives one index per target", async () => {
-            // The whole point of vectorizing `target`: mapping M draws onto
-            // their subpopulations takes one search operator, not M. The M
-            // results are still M `<math>` replacements.
-            let { core, resolvePathToNodeIdx } = await createTestCore({
-                doenetML: `
+        it(
+            "a list of targets gives one index per target",
+            { tags: ["internal"] },
+            async () => {
+                // The whole point of vectorizing `target`: mapping M draws onto
+                // their subpopulations takes one search operator, not M. The M
+                // results are still M `<math>` replacements.
+                let { core, resolvePathToNodeIdx } = await createTestCore({
+                    doenetML: `
     <numberList name="pop">30 45 12 60</numberList>
     <cumulativeSum name="cum">$pop</cumulativeSum>
     <numberList name="draws">1 30 31 88 147</numberList>
@@ -1258,41 +1313,42 @@ describe("List operator tag tests @group4", async () => {
     <p name="pSum"><sum>$which</sum></p>
     <numberList name="asNumbers">$which</numberList>
     `,
-            });
+                });
 
-            // individuals 1-30 are in subpopulation 1, 31-75 in 2,
-            // 76-87 in 3, 88-147 in 4
-            await expectText({
-                core,
-                resolvePathToNodeIdx,
-                name: "pAll",
-                text: "1, 1, 2, 4, 4",
-            });
+                // individuals 1-30 are in subpopulation 1, 31-75 in 2,
+                // 76-87 in 3, 88-147 in 4
+                await expectText({
+                    core,
+                    resolvePathToNodeIdx,
+                    name: "pAll",
+                    text: "1, 1, 2, 4, 4",
+                });
 
-            // The result is a composite, so it indexes and aggregates like any
-            // other list.
-            await expectText({
-                core,
-                resolvePathToNodeIdx,
-                name: "pThird",
-                text: "2",
-            });
-            await expectText({
-                core,
-                resolvePathToNodeIdx,
-                name: "pSum",
-                text: "12",
-            });
+                // The result is a composite, so it indexes and aggregates like any
+                // other list.
+                await expectText({
+                    core,
+                    resolvePathToNodeIdx,
+                    name: "pThird",
+                    text: "2",
+                });
+                await expectText({
+                    core,
+                    resolvePathToNodeIdx,
+                    name: "pSum",
+                    text: "12",
+                });
 
-            const stateVariables = await core.returnAllStateVariables(
-                false,
-                true,
-            );
-            expect(
-                stateVariables[await resolvePathToNodeIdx("asNumbers")]
-                    .stateValues.numbers,
-            ).eqls([1, 1, 2, 4, 4]);
-        });
+                const stateVariables = await core.returnAllStateVariables(
+                    false,
+                    true,
+                );
+                expect(
+                    stateVariables[await resolvePathToNodeIdx("asNumbers")]
+                        .stateValues.numbers,
+                ).eqls([1, 1, 2, 4, 4]);
+            },
+        );
 
         it("a single target still reads as one index", async () => {
             // Returning a list made these composites, so the scalar reading —
@@ -1802,42 +1858,54 @@ describe("List operator tag tests @group4", async () => {
         // so an operator whose list is empty at that moment has to say what its
         // results will be rendered as before it has any.
 
-        it("cumulativeSum declares the math renderer with no children", async () => {
-            let { core } = await createTestCore({
-                doenetML: `
+        it(
+            "cumulativeSum declares the math renderer with no children",
+            { tags: ["internal"] },
+            async () => {
+                let { core } = await createTestCore({
+                    doenetML: `
     <numberList name="nl" />
     <cumulativeSum>$nl</cumulativeSum>
     `,
-            });
+                });
 
-            expect(core.core!.rendererTypesInDocument).toContain("math");
-        });
+                expect(core.core!.rendererTypesInDocument).toContain("math");
+            },
+        );
 
-        it("sortIndices declares the number renderer with no children", async () => {
-            let { core } = await createTestCore({
-                doenetML: `
+        it(
+            "sortIndices declares the number renderer with no children",
+            { tags: ["internal"] },
+            async () => {
+                let { core } = await createTestCore({
+                    doenetML: `
     <textList name="tl" />
     <sortIndices>$tl</sortIndices>
     `,
-            });
+                });
 
-            expect(core.core!.rendererTypesInDocument).toContain("number");
-        });
+                expect(core.core!.rendererTypesInDocument).toContain("number");
+            },
+        );
 
-        it("searchSorted declares the math renderer with no targets", async () => {
-            // An operator that searches for a list of targets starts with no
-            // replacements whenever that list is empty, so it too has to
-            // declare what its results will be rendered as. Nothing else here
-            // is a math, so the renderer can only have come from the operator.
-            let { core } = await createTestCore({
-                doenetML: `
+        it(
+            "searchSorted declares the math renderer with no targets",
+            { tags: ["internal"] },
+            async () => {
+                // An operator that searches for a list of targets starts with no
+                // replacements whenever that list is empty, so it too has to
+                // declare what its results will be rendered as. Nothing else here
+                // is a math, so the renderer can only have come from the operator.
+                let { core } = await createTestCore({
+                    doenetML: `
     <numberList name="cutoffs">10 20 30</numberList>
     <numberList name="none" />
     <searchSorted target="$none">$cutoffs</searchSorted>
     `,
-            });
+                });
 
-            expect(core.core!.rendererTypesInDocument).toContain("math");
-        });
+                expect(core.core!.rendererTypesInDocument).toContain("math");
+            },
+        );
     });
 });

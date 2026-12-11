@@ -69,6 +69,7 @@ export class StaleSnapshotRead extends Error {
  * Passing one is a gap, not something to silently ignore.
  */
 const UNSUPPORTED_OPTIONS = [
+    "requestedVariant",
     "theme",
     "documentLocale",
     "localeResources",
@@ -165,7 +166,9 @@ export async function createTestCoreRust({
             {},
             {
                 get(_target, name) {
-                    if (typeof name !== "string") {
+                    // `then`: an async helper that returns `stateValues` is
+                    // awaited, which reads `then` before any real read.
+                    if (typeof name !== "string" || name === "then") {
                         return undefined;
                     }
                     assertCurrent(takenAt, `\`${componentType}.${name}\``);

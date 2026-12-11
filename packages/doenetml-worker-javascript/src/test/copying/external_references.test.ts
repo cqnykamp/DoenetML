@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { createTestCore, ResolvePathToNodeIdx } from "../utils/test-core";
+import { principle } from "../principles/principle";
 import { PublicDoenetMLCore } from "../../CoreWorker";
+import { getDiagnosticsByType } from "../utils/diagnostics";
 import {
     callAction,
     moveLine,
@@ -156,15 +158,22 @@ describe("External References Tests @group1", async () => {
         ).eq("How now");
     });
 
-    it("references to external content fail without parent name", async () => {
-        const doenetMLs = {
-            abc: `<section name="s1" copy="doenet:def"><p name="p1">Hello</p></section>`,
-            def: `<section name="s2" copy="doenet:ghi"><p name="p2">Bye</p></section>`,
-            ghi: `<section name="s3"><p name="p3">How</p></section>`,
-        };
+    it(
+        "references to external content fail without parent name (DIAGNOSTICS-2.1)",
+        { tags: [...principle("DIAGNOSTICS-2.1"), "changed", "internal"] },
+        async () => {
+            // A reference that names nothing whatever the document does makes
+            // the tag the error at load, in its place (DIAGNOSTICS-2.7): `$p1`. One the
+            // worker follows through the copy of external content (`$s.p2`)
+            // makes the tag missing, with a warning, as before (D37).
+            const doenetMLs = {
+                abc: `<section name="s1" copy="doenet:def"><p name="p1">Hello</p></section>`,
+                def: `<section name="s2" copy="doenet:ghi"><p name="p2">Bye</p></section>`,
+                ghi: `<section name="s3"><p name="p3">How</p></section>`,
+            };
 
-        let { core, resolvePathToNodeIdx } = await createTestCore({
-            doenetML: `
+            let { core, resolvePathToNodeIdx } = await createTestCore({
+                doenetML: `
     <section copy="doenet:abc" name="s">
       <p name="p4" extend="$p1"> world</p>
       <p name="p5" extend="$s.p2"> there</p>
@@ -176,47 +185,70 @@ describe("External References Tests @group1", async () => {
       <p name="p6" extend="$s.s1.p3"> now</p>
     </section>
     `,
-            externalDoenetMLs: doenetMLs,
-        });
+                externalDoenetMLs: doenetMLs,
+            });
 
-        let stateVariables = await core.returnAllStateVariables(false, true);
+            let stateVariables = await core.returnAllStateVariables(
+                false,
+                true,
+            );
 
-        expect(
-            stateVariables[await resolvePathToNodeIdx("s.s1.p1")].stateValues
-                .text,
-        ).eq("Hello");
-        expect(
-            stateVariables[await resolvePathToNodeIdx("s.s1.p2")].stateValues
-                .text,
-        ).eq("Bye");
-        expect(
-            stateVariables[await resolvePathToNodeIdx("s.s1.s2.p3")].stateValues
-                .text,
-        ).eq("How");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s.s1.p1")]
+                    .stateValues.text,
+            ).eq("Hello");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s.s1.p2")]
+                    .stateValues.text,
+            ).eq("Bye");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s.s1.s2.p3")]
+                    .stateValues.text,
+            ).eq("How");
 
-        expect(
-            stateVariables[await resolvePathToNodeIdx("s.p4")].stateValues.text,
-        ).eq(" world");
-        expect(
-            stateVariables[await resolvePathToNodeIdx("s.p5")].stateValues.text,
-        ).eq(" there");
-        expect(
-            stateVariables[await resolvePathToNodeIdx("s.p6")].stateValues.text,
-        ).eq(" now");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s.p4")]
+                    .componentType,
+            ).eq("_error");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s.p5")]
+                    .componentType,
+            ).eq("p");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s.p5")].stateValues
+                    .valueMissing,
+            ).eq(true);
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s.p6")]
+                    .componentType,
+            ).eq("p");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s.p6")].stateValues
+                    .valueMissing,
+            ).eq(true);
 
-        expect(
-            stateVariables[await resolvePathToNodeIdx("s2.p4")].stateValues
-                .text,
-        ).eq(" world");
-        expect(
-            stateVariables[await resolvePathToNodeIdx("s2.p5")].stateValues
-                .text,
-        ).eq(" there");
-        expect(
-            stateVariables[await resolvePathToNodeIdx("s2.p6")].stateValues
-                .text,
-        ).eq(" now");
-    });
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s2.p4")]
+                    .componentType,
+            ).eq("_error");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s2.p5")]
+                    .componentType,
+            ).eq("p");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s2.p5")].stateValues
+                    .valueMissing,
+            ).eq(true);
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s2.p6")]
+                    .componentType,
+            ).eq("p");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s2.p6")].stateValues
+                    .valueMissing,
+            ).eq(true);
+        },
+    );
 
     it("local names supersede external names in references", async () => {
         const doenetMLs = {
@@ -269,9 +301,14 @@ describe("External References Tests @group1", async () => {
         ).eq("Hello world");
     });
 
-    it("External content cannot reference local names", async () => {
-        const doenetMLs = {
-            abc: `
+    it(
+        "External content cannot reference local names (DIAGNOSTICS-2.1)",
+        { tags: [...principle("DIAGNOSTICS-2.1"), "changed"] },
+        async () => {
+            // A reference that names nothing whatever the document does makes
+            // the tag the error at load, in its place (DIAGNOSTICS-2.7).
+            const doenetMLs = {
+                abc: `
         <section name="s1">
             <p name="p3" extend="$p1"> world</p>
             <p name="p4" extend="$p2"> there</p>
@@ -279,10 +316,10 @@ describe("External References Tests @group1", async () => {
             <p name="p5" extend="$s.p1"> world</p>
             <p name="p6" extend="$s2.p2"> there</p>
         </section>`,
-        };
+            };
 
-        let { core, resolvePathToNodeIdx } = await createTestCore({
-            doenetML: `
+            let { core, resolvePathToNodeIdx } = await createTestCore({
+                doenetML: `
     <section copy="doenet:abc" name="s">
       <p name="p1">Hello</p>
     </section>
@@ -290,36 +327,41 @@ describe("External References Tests @group1", async () => {
       <p name="p2">Bye</p>
     </section>
     `,
-            externalDoenetMLs: doenetMLs,
-        });
+                externalDoenetMLs: doenetMLs,
+            });
 
-        let stateVariables = await core.returnAllStateVariables(false, true);
+            let stateVariables = await core.returnAllStateVariables(
+                false,
+                true,
+            );
 
-        expect(
-            stateVariables[await resolvePathToNodeIdx("s.p1")].stateValues.text,
-        ).eq("Hello");
-        expect(
-            stateVariables[await resolvePathToNodeIdx("s2.p2")].stateValues
-                .text,
-        ).eq("Bye");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s.p1")].stateValues
+                    .text,
+            ).eq("Hello");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s2.p2")].stateValues
+                    .text,
+            ).eq("Bye");
 
-        expect(
-            stateVariables[await resolvePathToNodeIdx("s.s1.p3")].stateValues
-                .text,
-        ).eq(" world");
-        expect(
-            stateVariables[await resolvePathToNodeIdx("s.s1.p4")].stateValues
-                .text,
-        ).eq(" there");
-        expect(
-            stateVariables[await resolvePathToNodeIdx("s.s1.p5")].stateValues
-                .text,
-        ).eq(" world");
-        expect(
-            stateVariables[await resolvePathToNodeIdx("s.s1.p6")].stateValues
-                .text,
-        ).eq(" there");
-    });
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s.s1.p3")]
+                    .componentType,
+            ).eq("_error");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s.s1.p4")]
+                    .componentType,
+            ).eq("_error");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s.s1.p5")]
+                    .componentType,
+            ).eq("_error");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("s.s1.p6")]
+                    .componentType,
+            ).eq("_error");
+        },
+    );
 
     it("reference external content from within an extend or copy", async () => {
         const doenetMLs = {
@@ -595,4 +637,60 @@ describe("External References Tests @group1", async () => {
             stateVariables[await resolvePathToNodeIdx("p1")].stateValues.text,
         ).eq("target");
     });
+
+    it(
+        "copyWithState of a URI making a select from text works as copy does, with a warning",
+        { tags: ["internal"] },
+        async () => {
+            // A document loaded from a URI has no state, so `copyWithState` of it
+            // is made as a `copy`, with a warning. The warning must not land
+            // among the `<select>`'s children, where its text would no longer
+            // be read as options.
+            const doenetMLs = {
+                sel: `<select>1 2 3</select>`,
+            };
+
+            let { core, resolvePathToNodeIdx } = await createTestCore({
+                doenetML: `
+    <select copyWithState="doenet:sel" name="s1" />
+    <select copy="doenet:sel" name="s2" />
+    `,
+                externalDoenetMLs: doenetMLs,
+            });
+
+            const diagnostics = getDiagnosticsByType(core);
+            expect(diagnostics.errors).toEqual([]);
+            const warnings = diagnostics.warnings.filter(
+                (w) => w.code === "doenet-w0185",
+            );
+            expect(warnings.length).eq(1);
+            expect(warnings[0].message).toContain("doenet:sel");
+
+            let stateVariables = await core.returnAllStateVariables(
+                false,
+                true,
+            );
+
+            // The warning renders nothing.
+            expect(
+                Object.values(stateVariables).some(
+                    (c: any) => c.componentType === "_error",
+                ),
+            ).eq(false);
+
+            for (const name of ["s1", "s2"]) {
+                const select = stateVariables[await resolvePathToNodeIdx(name)];
+                expect(select.stateValues.nOptions).eq(3);
+                expect(select.stateValues.selectedIndices.length).eq(1);
+                expect(select.replacements!.length).eq(1);
+                const selected =
+                    stateVariables[select.replacements![0].componentIdx];
+                // An option is a group holding the number chosen.
+                expect(selected.componentType).eq("group");
+                const chosen =
+                    stateVariables[selected.replacements![0].componentIdx];
+                expect([1, 2, 3]).toContain(chosen.stateValues.value.tree);
+            }
+        },
+    );
 });

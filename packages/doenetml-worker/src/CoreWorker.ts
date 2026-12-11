@@ -509,6 +509,17 @@ export class CoreWorker {
             function deleteNodesFromResolver(node_list: NodeList) {
                 doenetCore.delete_nodes_from_resolver(node_list);
             }
+            // so that a load stopping on a circular dependency is rebuilt from
+            // the resolver as it was before (DIAGNOSTICS-2.5)
+            function saveResolver() {
+                doenetCore.save_resolver();
+            }
+            function restoreResolver() {
+                return doenetCore.restore_resolver();
+            }
+            function releaseSavedResolver() {
+                doenetCore.release_saved_resolver();
+            }
 
             const initializedResult =
                 await this.javascriptCore.initializeWorker({
@@ -522,6 +533,9 @@ export class CoreWorker {
                     deleteNodesFromResolver,
                     resolvePath,
                     updateRootNames,
+                    saveResolver,
+                    restoreResolver,
+                    releaseSavedResolver,
                 });
             this.javascript_initialized = true;
             // The JavaScript core has consumed the normalized DAST; free the
@@ -755,6 +769,17 @@ export class CoreWorker {
         function deleteNodesFromResolver(node_list: NodeList) {
             doenetCore.delete_nodes_from_resolver(node_list);
         }
+        // so that a load stopping on a circular dependency is rebuilt from
+        // the resolver as it was before (DIAGNOSTICS-2.5)
+        function saveResolver() {
+            doenetCore.save_resolver();
+        }
+        function restoreResolver() {
+            return doenetCore.restore_resolver();
+        }
+        function releaseSavedResolver() {
+            doenetCore.release_saved_resolver();
+        }
 
         await this.javascriptCore.initializeWorker({
             activityId: "a",
@@ -767,6 +792,9 @@ export class CoreWorker {
             deleteNodesFromResolver,
             resolvePath,
             updateRootNames,
+            saveResolver,
+            restoreResolver,
+            releaseSavedResolver,
         });
         this.javascript_initialized = true;
         // The JavaScript core has consumed the normalized DAST; free the
@@ -984,8 +1012,12 @@ export class CoreWorker {
             const batches = this._javascriptUpdateBuffer;
             this._javascriptUpdateBuffer = [];
 
-            // Keep the lookup maps current in case the action introduced new
-            // components, then convert the drained batches into the update map.
+            // The components the viewer holds before this action; one the
+            // action introduced is shipped whole. Then keep the lookup maps
+            // current and convert the drained batches into the update map.
+            const known = new Set(
+                Object.keys(this._componentIdxToName).map(Number),
+            );
             collectInstructionMaps(
                 batches,
                 this._componentIdxToName,
@@ -996,6 +1028,7 @@ export class CoreWorker {
                 batches,
                 this._componentIdxToName,
                 this._doenetIdToComponentIdx,
+                known,
             );
         } catch (err) {
             console.error(err);

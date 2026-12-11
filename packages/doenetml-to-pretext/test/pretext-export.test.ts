@@ -3,7 +3,7 @@ import util from "util";
 import { toXml as xastToXml } from "xast-util-to-xml";
 import { FlatDastRoot } from "@doenet/doenetml-worker";
 import { renderFlatDastToPretext } from "../src/utils/pretext/render-to-pretext";
-import { RunThroughCore } from "./utils/run-through-core";
+import { RunThroughCore, STARTUP_BUDGET_MS } from "./utils/run-through-core";
 
 const origLog = console.log;
 console.log = (...args) => {
@@ -19,41 +19,43 @@ function renderToPretextString(flatDast: FlatDastRoot) {
 }
 
 afterAll(async () => {
-    await coreRunner.close();
+    await coreRunner?.close();
 });
 
+// Starting the browser can fail or hang on a transient network problem (when
+// webdriverio has to download ChromeDriver or Chrome), so it is retried with
+// backoff. Each attempt is bounded by STARTUP_BUDGET_MS inside `ready()`, which
+// turns a hang into an error the loop can retry; the hook's own timeout must
+// cover every attempt, or vitest kills the hook before the retries happen —
+// which is how this hook used to fail, at 40 s, without ever retrying.
+const STARTUP_ATTEMPTS = 3;
+const STARTUP_RETRY_DELAY_MS = 1000;
+// Per attempt: the startup budget, plus up to 5 s ending a half-started
+// session, plus 8 s, more than any backoff before the next attempt (1 s, 2 s).
+const STARTUP_HOOK_TIMEOUT_MS =
+    STARTUP_ATTEMPTS *
+    (STARTUP_BUDGET_MS + 5000 + STARTUP_RETRY_DELAY_MS * 2 ** STARTUP_ATTEMPTS);
+
 beforeAll(async () => {
-    // Infrequently, the browser download can fail due to transient network issues.
-    // To mitigate this, we implement a retry mechanism with exponential backoff.
+    coreRunner = new RunThroughCore();
 
-    const maxRetries = 3;
-    const initialDelay = 1000; // 1 second
-    let lastError: Error | undefined;
-
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    for (let attempt = 1; ; attempt++) {
         try {
-            coreRunner = new RunThroughCore();
-            await coreRunner.processToFlatDast(`<p>Hi</p>`);
-
-            // Success - exit retry loop
-            break;
+            // `ready()` starts afresh after a failed attempt.
+            await coreRunner.ready();
+            return;
         } catch (e) {
-            await coreRunner.close(); // Ensure any partially initialized browser is closed before retrying
-
-            // If this is not the last attempt, wait before retrying
-            if (attempt < maxRetries) {
-                const delay = initialDelay * Math.pow(2, attempt);
-                console.warn(
-                    `Failed to download browser (attempt ${attempt + 1}/${maxRetries + 1}): ${e}`,
-                );
-                await new Promise((resolve) => setTimeout(resolve, delay));
-            } else {
-                // Last attempt failed - throw the error
+            if (attempt >= STARTUP_ATTEMPTS) {
                 throw e;
             }
+            const delay = STARTUP_RETRY_DELAY_MS * 2 ** (attempt - 1);
+            console.warn(
+                `Browser failed to start (attempt ${attempt}/${STARTUP_ATTEMPTS}), retrying in ${delay} ms: ${e}`,
+            );
+            await new Promise((resolve) => setTimeout(resolve, delay));
         }
     }
-}, 40000);
+}, STARTUP_HOOK_TIMEOUT_MS);
 
 describe("Pretext export", async () => {
     let source: string;
@@ -99,6 +101,44 @@ describe("Pretext export", async () => {
           </article>
           </pretext>"
         `);
+    });
+
+    it("a ref to a URL becomes a PreTeXt url", async () => {
+        source = `<p><ref to="https://example.com/a?b=1">Example</ref> <ref to="https://example.com" /> <ref to="doenet:abc123">Activity</ref></p>`;
+        expect(
+            await coreRunner.processToFlatDastAsFragment(source),
+        ).toMatchInlineSnapshot(
+            `"<p><url href="https://example.com/a?b=1">Example</url> <url href="https://example.com"></url> <url href="https://doenet.org/activityViewer/abc123">Activity</url></p>"`,
+        );
+    });
+
+    it("a ref with no target, a bare anchor or an empty `to`, stays an xref", async () => {
+        source = `<p><ref to="#anchor">B</ref> <ref to="">C</ref></p>`;
+        expect(
+            await coreRunner.processToFlatDastAsFragment(source),
+        ).toMatchInlineSnapshot(
+            `"<p><xref ref="doenet-id-undefined">B</xref> <xref ref="doenet-id-undefined">C</xref></p>"`,
+        );
+    });
+
+    // `$missing` names nothing, which is an error in the document (DIAGNOSTICS-2.7), so
+    // the export refuses it as it refuses any other error.
+    it("a ref to a name that names nothing is an error the export refuses", async () => {
+        source = `<p><ref to="$missing">A</ref></p>`;
+        expect(
+            await coreRunner.processToFlatDastAsFragment(source),
+        ).toMatchInlineSnapshot(
+            `"Error: DoenetML conversion produced errors. Output contains <_error> elements."`,
+        );
+    });
+
+    it("a ref to a URL escapes the address and keeps a doenet postfix", async () => {
+        source = `<p><ref to="https://a.com/?x=1&y=2">A</ref> <ref to="doenet:abc?x=1#sec">B</ref></p>`;
+        expect(
+            await coreRunner.processToFlatDastAsFragment(source),
+        ).toMatchInlineSnapshot(
+            `"<p><url href="https://a.com/?x=1&#x26;y=2">A</url> <url href="https://doenet.org/activityViewer/abc?x=1#sec">B</url></p>"`,
+        );
     });
 
     // <br /> and <hr /> are removed when converting to PreTeXt
@@ -792,6 +832,17 @@ describe("Pretext export", async () => {
         );
     });
 
+    it("a hidden solution or given answer is left out", async () => {
+        // Not an empty `<solution/>`, which PreTeXt would still print with its title.
+        source = `<problem><statement><p>What is 1+1?</p></statement><givenAnswer hide><p>2</p></givenAnswer><solution hide><p>It is 2.</p></solution></problem>`;
+        let exported = await coreRunner.processToFlatDastAsFragment(source);
+        expect(exported).toContain(
+            `<statement><p>What is 1+1?</p></statement>`,
+        );
+        expect(exported).not.toContain("<solution");
+        expect(exported).not.toContain("<answer");
+    });
+
     it("the parts of a statement are not taken into a paragraph", async () => {
         // A `<statement>` or `<solution>` inside a `<p>` is no longer read as a part of
         // the problem: the solution escapes the publisher's settings for solutions.
@@ -1238,9 +1289,9 @@ describe("Pretext export", async () => {
         // padding around each of the two columns with a width, and 30% and
         // 50% are shares of the rest. The A/B labels stay bare.
         source = `<spreadsheet minNumRows="1" minNumColumns="4" hiddenColumns="3">
-  <col width="30%" />
-  <col />
-  <col width="10%" />
+  <column width="30%" />
+  <column />
+  <column width="10%" />
   <column colNum="B" width="50%" />
   <column colNum="D" width="80px" />
   <row><cell>a</cell></row>
@@ -1260,13 +1311,13 @@ describe("Pretext export", async () => {
         // row labels, after the labels' 12.5%. Every cell of a column with a
         // width is a paragraph, which is what makes PreTeXt apply the width.
         source = `<spreadsheet minNumRows="1" minNumColumns="2" columnHeaders="false" rowHeaders="false">
-  <col width="35%" />
-  <col width="65%" />
+  <column width="35%" />
+  <column width="65%" />
   <row><cell>Candidates:</cell></row>
 </spreadsheet>
 <spreadsheet minNumRows="1" minNumColumns="2" columnHeaders="false" width="400px">
-  <col width="40%" />
-  <col width="60%" />
+  <column width="40%" />
+  <column width="60%" />
   <row><cell>Candidates:</cell></row>
 </spreadsheet>`;
         expect(await coreRunner.processToFlatDastAsFragment(source))
@@ -1281,8 +1332,8 @@ describe("Pretext export", async () => {
         // than LaTeX needs for the number "10" and the padding around it, so
         // the row-number column gets what it needs instead.
         source = `<spreadsheet minNumRows="10" minNumColumns="2" columnHeaders="false" width="1000px">
-  <col width="35%" />
-  <col width="65%" />
+  <column width="35%" />
+  <column width="65%" />
 </spreadsheet>`;
         const result = await coreRunner.processToFlatDastAsFragment(source);
         expect(result).toMatch(
@@ -1293,9 +1344,9 @@ describe("Pretext export", async () => {
     it("spreadsheet widths over 100% are scaled to fit", async () => {
         // PreTeXt refuses a tabular whose `<col>` widths add up to over 100%.
         source = `<spreadsheet minNumRows="1" minNumColumns="3" columnHeaders="false">
-  <col width="60%" />
-  <col width="30%" />
-  <col width="60%" />
+  <column width="60%" />
+  <column width="30%" />
+  <column width="60%" />
   <row><cell>a</cell></row>
 </spreadsheet>`;
         expect(
@@ -1310,7 +1361,7 @@ describe("Pretext export", async () => {
         // padding alone, leaving the widths nothing; they are written as
         // plain columns rather than as zero or negative widths.
         source = `<spreadsheet minNumRows="1" minNumColumns="30" columnHeaders="false" rowHeaders="false">
-  ${Array(30).fill('<col width="3%" />').join("")}
+  ${Array(30).fill('<column width="3%" />').join("")}
   <row><cell>a</cell></row>
 </spreadsheet>`;
         const result = await coreRunner.processToFlatDastAsFragment(source);
@@ -1320,7 +1371,7 @@ describe("Pretext export", async () => {
 
     it("spreadsheet without a percentage width writes no <col>", async () => {
         source = `<spreadsheet minNumRows="1" minNumColumns="2" columnHeaders="false" rowHeaders="false">
-  <col width="80px" />
+  <column width="80px" />
   <row><cell>a</cell></row>
 </spreadsheet>`;
         expect(
@@ -1820,7 +1871,7 @@ describe("Pretext export", async () => {
         ).toMatchInlineSnapshot(`"<m>x + y</m>+"`);
     });
     // The `<tabular>` output asserted below was checked against PreTeXt's own
-    // RelaxNG schema (`.github/skills/pretext-authoring/docs/references/
+    // RelaxNG schema (`.claude/skills/pretext-authoring/docs/references/
     // pretext.rng`), wrapped in a `<paragraphs>` so the fragment had a legal
     // place to sit: every snapshot in this group validates. There is no
     // RelaxNG validator among this package's dependencies, so the check is a
@@ -1829,10 +1880,10 @@ describe("Pretext export", async () => {
     // reading of and both unchanged by these renderers: a `<tabular>` with no
     // `<row>`, and a `<row>` with no `<cell>`.
     it("<tabular> keeps its borders and alignment, in PreTeXt's spelling", async () => {
-        source = `<tabular halign="end" topBorder="major" startBorder="minor" bottomBorder="medium" endBorder="minor">
-  <row header valign="top" bottomBorder="major">
+        source = `<tabular hAlign="end" topBorder="major" startBorder="minor" bottomBorder="medium" endBorder="minor">
+  <row header vAlign="top" bottomBorder="major">
     <cell>Name</cell>
-    <cell halign="center" endBorder="medium">Value</cell>
+    <cell hAlign="center" endBorder="medium">Value</cell>
   </row>
   <row startBorder="major">
     <cell colSpan="2">everything</cell>
@@ -1841,14 +1892,14 @@ describe("Pretext export", async () => {
         expect(
             await coreRunner.processToFlatDastAsFragment(source),
         ).toMatchInlineSnapshot(
-            `"<tabular halign="right" top="major" bottom="medium" left="minor" right="minor"><row header="yes" valign="top" bottom="major"><cell>Name</cell><cell halign="center" right="medium">Value</cell></row><row left="major"><cell colspan="2">everything</cell></row></tabular>"`,
+            `"<tabular width="100%" halign="right" top="major" bottom="medium" left="minor" right="minor"><row header="yes" valign="top" bottom="major"><cell>Name</cell><cell halign="center" right="medium">Value</cell></row><row left="major"><cell colspan="2">everything</cell></row></tabular>"`,
         );
     });
 
-    it("<col> is written back out ahead of the rows", async () => {
+    it("<column> settings are written out as <col>s ahead of the rows", async () => {
         source = `<tabular>
-  <col width="25%" topBorder="major" />
-  <col width="15%" halign="end" endBorder="minor" />
+  <column width="25%" topBorder="major" />
+  <column width="15%" hAlign="end" endBorder="minor" />
   <row>
     <cell>Pennsylvania</cell>
     <cell>19</cell>
@@ -1858,7 +1909,7 @@ describe("Pretext export", async () => {
         expect(
             await coreRunner.processToFlatDastAsFragment(source),
         ).toMatchInlineSnapshot(
-            `"<tabular><col width="23.17%" top="major"></col><col width="13.9%" halign="right" right="minor"></col><col></col><row><cell><p>Pennsylvania</p></cell><cell><p>19</p></cell><cell>Rust Belt</cell></row></tabular>"`,
+            `"<tabular width="100%"><col width="23.17%" top="major"></col><col width="13.9%" halign="right" right="minor"></col><col></col><row><cell><p>Pennsylvania</p></cell><cell><p>19</p></cell><cell>Rust Belt</cell></row></tabular>"`,
         );
     });
 
@@ -1867,9 +1918,9 @@ describe("Pretext export", async () => {
         // would count that column as 20%; a cell that already holds a
         // paragraph, directly or through a `<div>`, is left as it is.
         source = `<tabular>
-  <col width="30%" />
-  <col width="70%" />
-  <col />
+  <column width="30%" />
+  <column width="70%" />
+  <column />
   <row><cell>a</cell><cell><p>b</p></cell><cell>c</cell></row>
   <row><cell colSpan="2">ab</cell><cell>c</cell></row>
   <row><cell>a</cell><cell colSpan="2">bc</cell></row>
@@ -1878,7 +1929,7 @@ describe("Pretext export", async () => {
         expect(
             await coreRunner.processToFlatDastAsFragment(source),
         ).toMatchInlineSnapshot(
-            `"<tabular><col width="27.81%"></col><col width="64.89%"></col><col></col><row><cell><p>a</p></cell><cell><p>b</p></cell><cell>c</cell></row><row><cell colspan="2"><p>ab</p></cell><cell>c</cell></row><row><cell><p>a</p></cell><cell colspan="2">bc</cell></row><row><cell><p>a</p></cell><cell><p>b</p></cell><cell>c</cell></row></tabular>"`,
+            `"<tabular width="100%"><col width="27.81%"></col><col width="64.89%"></col><col></col><row><cell><p>a</p></cell><cell><p>b</p></cell><cell>c</cell></row><row><cell colspan="2"><p>ab</p></cell><cell>c</cell></row><row><cell><p>a</p></cell><cell colspan="2">bc</cell></row><row><cell><p>a</p></cell><cell><p>b</p></cell><cell>c</cell></row></tabular>"`,
         );
     });
 
@@ -1888,32 +1939,32 @@ describe("Pretext export", async () => {
         // tenth-width tabular the padding of three columns alone fills the
         // box, so the widths are dropped and the cells left bare.
         source = `<tabular width="50%">
-  <col width="50%" />
-  <col width="50%" />
+  <column width="50%" />
+  <column width="50%" />
   <row><cell>a</cell><cell>b</cell></row>
 </tabular>
 <tabular>
-  <col width="80%" />
-  <col width="40%" />
+  <column width="80%" />
+  <column width="40%" />
   <row><cell>a</cell><cell>b</cell></row>
 </tabular>
 <tabular width="10%">
-  <col width="30%" />
-  <col width="30%" />
-  <col width="30%" />
+  <column width="30%" />
+  <column width="30%" />
+  <column width="30%" />
   <row><cell>a</cell><cell>b</cell><cell>c</cell></row>
 </tabular>`;
         expect(await coreRunner.processToFlatDastAsFragment(source))
             .toMatchInlineSnapshot(`
-          "<tabular width="50%"><col width="42.7%"></col><col width="42.7%"></col><row><cell><p>a</p></cell><cell><p>b</p></cell></row></tabular>
-          <tabular><col width="61.8%"></col><col width="30.9%"></col><row><cell><p>a</p></cell><cell><p>b</p></cell></row></tabular>
-          <tabular width="10%"><col></col><col></col><col></col><row><cell>a</cell><cell>b</cell><cell>c</cell></row></tabular>"
-        `);
+              "<tabular width="50%"><col width="42.7%"></col><col width="42.7%"></col><row><cell><p>a</p></cell><cell><p>b</p></cell></row></tabular>
+              <tabular width="100%"><col width="61.8%"></col><col width="30.9%"></col><row><cell><p>a</p></cell><cell><p>b</p></cell></row></tabular>
+              <tabular width="10%"><col></col><col></col><col></col><row><cell>a</cell><cell>b</cell><cell>c</cell></row></tabular>"
+            `);
     });
 
     it("a setting a cell only inherited is written once, on the element that set it", async () => {
-        source = `<tabular halign="center">
-  <col halign="end" />
+        source = `<tabular hAlign="center">
+  <column hAlign="end" />
   <row>
     <cell>a</cell>
     <cell>b</cell>
@@ -1925,14 +1976,14 @@ describe("Pretext export", async () => {
         expect(
             await coreRunner.processToFlatDastAsFragment(source),
         ).toMatchInlineSnapshot(
-            `"<tabular halign="center"><col halign="right"></col><col></col><row><cell>a</cell><cell>b</cell></row></tabular>"`,
+            `"<tabular width="100%" halign="center"><col halign="right"></col><col></col><row><cell>a</cell><cell>b</cell></row></tabular>"`,
         );
     });
 
     it("a spanning cell's trailing border comes from the last column it covers", async () => {
         source = `<tabular>
-  <col halign="center" endBorder="minor" />
-  <col halign="end" endBorder="major" />
+  <column hAlign="center" endBorder="minor" />
+  <column hAlign="end" endBorder="major" />
   <row>
     <cell colSpan="2">A</cell>
   </row>
@@ -1943,7 +1994,7 @@ describe("Pretext export", async () => {
         expect(
             await coreRunner.processToFlatDastAsFragment(source),
         ).toMatchInlineSnapshot(
-            `"<tabular><col halign="center" right="minor"></col><col halign="right" right="major"></col><row><cell colspan="2">A</cell></row></tabular>"`,
+            `"<tabular width="100%"><col halign="center" right="minor"></col><col halign="right" right="major"></col><row><cell colspan="2">A</cell></row></tabular>"`,
         );
     });
 
@@ -1963,7 +2014,7 @@ describe("Pretext export", async () => {
         expect(
             await coreRunner.processToFlatDastAsFragment(source),
         ).toMatchInlineSnapshot(
-            `"<tabular><row><cell>a</cell><cell>b</cell><cell>c</cell><cell colspan="2">d</cell></row></tabular>"`,
+            `"<tabular width="100%"><row><cell>a</cell><cell>b</cell><cell>c</cell><cell colspan="2">d</cell></row></tabular>"`,
         );
     });
 
@@ -1972,7 +2023,7 @@ describe("Pretext export", async () => {
         // describes has 1001 columns; writing `colspan="2000000"` into it
         // would contradict the `<col>` list written alongside.
         source = `<tabular>
-  <col halign="end" />
+  <column hAlign="end" />
   <row>
     <cell colSpan="2000000">a</cell>
     <cell>b</cell>
@@ -1983,10 +2034,12 @@ describe("Pretext export", async () => {
         expect(fragment.match(/<col>|<col /g)?.length).eq(1001);
     });
 
-    it("only a width PreTeXt can express crosses over", async () => {
-        // A percentage is written out; the 100% a `<tabular>` defaults to is
-        // what PreTeXt assumes anyway; and PreTeXt has neither an absolute
-        // width nor a height for a tabular, so those are dropped.
+    it("a tabular's width is always written, as a percentage", async () => {
+        // A percentage is written out, including the 100% a `<tabular>`
+        // defaults to: PreTeXt reads a missing width as a natural-width table
+        // centered on the line. PreTeXt has neither an absolute width nor a
+        // height for a tabular, so an absolute width prints as the full line
+        // and a height is dropped.
         expect(
             await coreRunner.processToFlatDastAsFragment(
                 `<tabular width="50%"><row><cell>a</cell></row></tabular>`,
@@ -1999,14 +2052,14 @@ describe("Pretext export", async () => {
                 `<tabular><row><cell>a</cell></row></tabular>`,
             ),
         ).toMatchInlineSnapshot(
-            `"<tabular><row><cell>a</cell></row></tabular>"`,
+            `"<tabular width="100%"><row><cell>a</cell></row></tabular>"`,
         );
         expect(
             await coreRunner.processToFlatDastAsFragment(
                 `<tabular width="120px" height="200px"><row><cell>a</cell></row></tabular>`,
             ),
         ).toMatchInlineSnapshot(
-            `"<tabular><row><cell>a</cell></row></tabular>"`,
+            `"<tabular width="100%"><row><cell>a</cell></row></tabular>"`,
         );
     });
 
@@ -2022,7 +2075,7 @@ describe("Pretext export", async () => {
         expect(
             await coreRunner.processToFlatDastAsFragment(source),
         ).toMatchInlineSnapshot(
-            `"<tabular><row><cell>hi</cell><cell></cell></row></tabular>"`,
+            `"<tabular width="100%"><row><cell>hi</cell><cell></cell></row></tabular>"`,
         );
     });
 });

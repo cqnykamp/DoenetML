@@ -1,0 +1,387 @@
+# Diagnostics
+
+This document covers what errors, warnings and infos mean, what a diagnostic says, and where it
+is reported.
+
+Part of the [DoenetML principles](README.md). `DIAGNOSTICS-1.n` are Tier 1, author guarantees;
+`DIAGNOSTICS-2.n` are Tier 2, consistency invariants. Tier 3 behavior has no id.
+
+Every example was run on the JavaScript core (December 2026, at `93c7131d0`). A result reads
+"shows" for what the rendered document shows, "box" for an error box, and `＿` for a blank. A
+diagnostic is given by its code and the text it marks.
+
+---
+
+### DIAGNOSTICS-1.1: an error is decided at load, from the DoenetML alone
+
+**Rule.** Whether a document has an error, and which, is decided when it loads, from what the
+author wrote. Values (inputs, references, the case shown), the reader's actions and the variant
+never add or remove an error. So no error appears while a reader works, and every variant has the
+same errors. Only what is written counts: `numToSelect="3"` decides an error, a `$n` whose value is
+3 doesn't. A problem that depends on values or the variant is not an error: the component is
+missing (VALUES-1.2), with an info, or a warning when the author should write something else
+(DIAGNOSTICS-2.2).
+
+**Examples.**
+| Written | Result |
+|---|---|
+| `<booleanInput name="b"/><conditionalContent><case condition="$b"><p>$nothing</p></case></conditionalContent>` | `e0104` at `$nothing` at load, though the case isn't shown. Checking `b` adds no error |
+| `<selectFromSequence from="1" to="2" numToSelect="3"/>` | `e0036` at the tag, in every variant |
+| `<selectFromSequence name="a" from="1" to="5"/><selectFromSequence from="1" to="$a" numToSelect="3"/>` | `e0073` at the second tag, in every variant: "when `$a` = 1, it has 1 value to select 3 from" |
+| `<mathList name="l">1 2 3</mathList><mathInput name="i"/><p>$l[$i]</p>` | no error: shows `＿`, with an info `w0104` at `$l[$i]`. Typing `2` shows `2`, and the info goes |
+
+**Exceptions.**
+- An error found at load shows to readers too. The author sees it first.
+- A selection that can't select in some variant is an error in every variant (CHOICES-2.5); one
+  that a value decides is proven at load, as in the third example.
+
+**Why.** An author who loads a document and sees no error must be able to trust that no reader, in
+any variant, will meet one.
+
+**Related.** DIAGNOSTICS-1.2, DIAGNOSTICS-2.2, VALUES-1.2, CHOICES-1.2, CHOICES-2.5.
+
+**Status.** Known violations: #2563 (selections that still error in some variants only), #3071
+(errors still decided as the document runs, in content made after load).
+
+### DIAGNOSTICS-1.2: every error shows as a box in the document
+
+**Rule.** An error is meant to be obvious, so that an author fixes every error before the document
+is used. Each error shows as an error box in the rendered document, where the author wrote its
+cause, not only in the diagnostics list. One error is one box. Warnings and infos are in the
+diagnostics list only.
+- **A child in error** shows its box in place of the child.
+- **In a tag that can't show a child's error inside it** (a `<math>`, a list, an `<answer>`, a
+  graphical object), the box follows the tag, or is drawn below a `<graph>`.
+- **A tag with an attribute in error** is made without the attribute (DIAGNOSTICS-2.8), and a box
+  follows the tag.
+- **An error in content that isn't shown** (a `<setup>`, a hidden component, a case not shown, an
+  option not selected) shows its box where that content would be: the `<setup>`'s own place, the
+  hidden component's, the `<conditionalContent>`'s. DIAGNOSTICS-1.1 decides such errors at load,
+  so the box is there from the start.
+
+**Examples.**
+| Written | Result |
+|---|---|
+| `<p>3/7<foo/></p>` | shows `3/7` and a box in the `<p>`, `e0002` at `<foo/>` |
+| `<graph><point>(1,2)</point><bogus/></graph><p>c</p>` | the graph is drawn with its point, a box below it, then `c` |
+| `<p>before</p><setup><math>$nothing</math></setup><p>after</p>` | `before`, a box, `after`; `e0104` at `$nothing` |
+| `<answer allowedErrorInNumber="0.00051">3/7</answer>` | a working answer, then a box; `e0004` at the attribute (it is `allowedErrorInNumbers`) |
+
+**Exceptions.** Accessibility diagnostics (`doenet-a…`) are not errors, and show no box.
+
+**Why.** An error only in a list an author may not open can go unnoticed, as a misspelled attribute
+does when the tag still works.
+
+**Related.** DIAGNOSTICS-1.1, DIAGNOSTICS-2.4, DIAGNOSTICS-2.5, DIAGNOSTICS-2.8.
+
+**Status.** Known violations: #2825. Of the examples, the answer shows no box; so does an error in
+a hidden component or a case not shown.
+
+---
+
+## Levels
+
+### DIAGNOSTICS-2.1: a diagnostic's level says what the author should do
+
+**Rule.**
+- **Error:** the DoenetML is invalid, or can't be honored as written. Something is not made, or is
+  replaced by the error. The author must change it.
+- **Warning:** the DoenetML is valid, but almost certainly not what was meant, or part of it does
+  nothing. The author should change it.
+- **Info:** the DoenetML is valid, and with the values it has now, part of it is missing (`＿`) or
+  degenerate. The info only explains why, so that the author isn't confused. Nothing needs to
+  change.
+
+A document with a warning has something to fix. A document waiting for its reader has none.
+
+**Examples.**
+| Written | Result |
+|---|---|
+| `<p>$nothing</p>` | error `e0104` at `$nothing`: a box in the `<p>` |
+| `<repeat name="r1" for="1 2" valueName="v"><math>$v</math></repeat><repeat extend="$r1" for="3 4"/>` | error `e0056` at the second `<repeat>`, a box in its place |
+| `<vector tail="(1,2)" head="(3,4)" displacement="(1,1)"/>` | shows `(1, 1)`; warning `w0007` at `head="(3,4)"`: "The `head` attribute is ignored" |
+| `<math simplify simplify="none">x+x</math>` | shows `2 x`; warning `w0201` at `simplify="none"` |
+| `<mathList name="l">1 2 3</mathList><mathInput name="i"/><p>$l[$i]</p>` | shows `＿`; info `w0104` at `$l[$i]` |
+| `<booleanInput name="b"/><conditionalContent name="cc"><case condition="$b"><section name="S"><math>x</math></section></case></conditionalContent><collect from="$cc.S" componentType="math"/>` | shows nothing; info `w0072` at the `<collect>` |
+
+**Exceptions.**
+- Where an error is reported and how it shows: DIAGNOSTICS-1.2, DIAGNOSTICS-2.4, DIAGNOSTICS-2.5.
+- Which references are errors: DIAGNOSTICS-2.7. Which attributes: DIAGNOSTICS-2.8.
+- Accessibility diagnostics (`doenet-a…`) are a category of their own; this rule doesn't cover
+  them.
+
+**Related.** DIAGNOSTICS-2.2, DIAGNOSTICS-2.7, DIAGNOSTICS-2.8.
+
+**Status.** Holds.
+
+### DIAGNOSTICS-2.2: the level follows where the condition comes from
+
+**Rule.** The same condition can be reported at different levels, so the level is decided where
+it is reported, not by its code.
+- **From what the author wrote** (literals, the structure of the document), a condition is a
+  mistake: a warning, or an error by DIAGNOSTICS-2.1.
+- **From a value that can change**, it is an info. Finding the condition only as the document runs
+  doesn't make it an info: a `copyWithState` whose nested choices kept the source's is a warning,
+  since the author should write `copy` (COPIES-1.3).
+
+**A value can change** when it is, or reads:
+- an input, an answer, a slider or a random choice;
+- anything the reader can write to: what a `bindValueTo` references; an input's value child
+  (`<mathInput>$a</mathInput>` writes `a`; `prefill` and a label don't); the target of
+  `<updateValue>`, `<animateFromSequence>` or `<callAction>`; everything in a `<graph>` that isn't
+  fixed, with what it references; a `<spreadsheet>` that isn't fixed. `fixed` (and `fixLocation`
+  for a location) stops a write. A `<number>`, `<math>`, `<m>`, `<text>`, `<label>`, `<image>`,
+  input or button whose only location is its `anchor` is dragged only to place it, which writes
+  the `anchor`, not its value;
+- state a reader sets by an action (opening a hint, a solution or a section; playing a video);
+- what a composite makes, when its choice can change (a case's `condition`, a repeat's `for`).
+
+What is written in place is the author's, even when a reader can drag it: only what a reference
+reaches is judged by what can change. Only the attributes of the value decide the level: a style,
+display or rounding attribute, `hide` or `fixed` written with a changing value
+(`<number displayDigits="$n">`) leaves a warning a warning.
+
+**Examples.**
+| Written | Result |
+|---|---|
+| `<mathList name="l">1 2 3</mathList><number name="i">0</number><p>$l[$i]</p>` | shows `＿`; **warning** `w0104` at `$l[$i]` |
+| `<mathList name="l">1 2 3</mathList><mathInput name="i" prefill="0"/><p>$l[$i]</p>` | shows `＿`; **info** `w0104` at `$l[$i]` |
+| `<sampleRandomNumbers type="gaussian" standardDeviation="-1"/>` | samples nothing; **warning** `w0126` at the tag |
+| `<mathInput name="s"/><sampleRandomNumbers type="gaussian" standardDeviation="$s"/>` | samples nothing; **info** `w0126` at the tag |
+
+**Exceptions.**
+- **A condition the DoenetML decides can't be an info**, even inside a case, option or iteration:
+  what is written there is still the author's.
+- **When it isn't clear whether a value can change, the level leans to info.** A false info costs
+  less than a false warning on a document that is fine. So a whole write target's subtree counts
+  as writable, `fixed="$b"` counts as not fixed, and a reference from inside a graph that isn't
+  fixed counts as writable.
+
+**Why.** A warning asks the author to change something. A document that waits for its reader to
+type has nothing to change, so its diagnostics are infos.
+
+**Related.** DIAGNOSTICS-2.1, DIAGNOSTICS-2.9, CHOICES-2.1.
+
+**Status.** Known violations: #2506 (an attribute component written as a literal, warnings a
+component decides in content never made), #1499 (`w0181` past the end of a repeat).
+
+---
+
+## What a diagnostic says, and where
+
+### DIAGNOSTICS-2.3: a diagnostic names what the author wrote
+
+**Rule.** A diagnostic quotes a reference whole, as written, and names the author's tags and
+attributes, never internal ones. An error says why, and what to write instead. Its message is how
+an author learns the rule, so it is part of the rule.
+
+**Examples.**
+| Written | Result |
+|---|---|
+| `<mathList name="l">1 2 3</mathList><p>$l[0]</p>` | `e0104`: "`$l[0]` names nothing: an index written as a number must be a whole number from 1." |
+| `<p>$$f(2)</p>` | `e0104`: "`$$f(2)` names nothing: no component named `f` can be reached from where it is written. …" |
+| `<repeat name="r1" for="1 2" valueName="v"><math>$v</math></repeat><repeat extend="$r1" for="3 4"/>` | `e0056`: "A `<repeat>` makes its content from `for`. An `extend` shows the same content as `$r1`, so it can't change `for`. To show the content of `$r1` again, remove `for`. To make a new `<repeat>` with a different `for`, use `copy`." |
+
+**Related.** DIAGNOSTICS-2.4.
+
+**Status.** Known violations: #2854 (`w0203` says a `<mathList>` holds numbers; `w0193`'s,
+`e0095`'s and `w0191`'s advice in some options), #2857 (the article in `e0106`'s and `w0200`'s
+messages).
+
+### DIAGNOSTICS-2.4: a diagnostic is placed where the author wrote its cause, once
+
+**Rule.** A diagnostic marks the text that causes it: a reference, also one inside an `extend` or
+`copy` attribute; an attribute; or the tag. A cycle is marked at the components on it. An error is
+reported once, at its cause. A reference to a component in error, or a copy of content holding
+one, shows the blank or the box again but reports nothing more.
+
+**Examples.**
+| Written | Result |
+|---|---|
+| `<math extend="$nothing"/>` | `e0104` at `$nothing` |
+| `<math foo="1">x</math>` | `e0004` at `foo="1"` |
+| `<math name="a">$b</math><math name="b">$a</math>` | two `e0005`, at `$b` and at `$a` |
+| `<math name="m"><bogus/></math><p>$m</p>` | one `e0002`, at `<bogus/>`; the `<p>` shows `＿` |
+| `<p name="p">a<foo/></p>$p` | one `e0002`, at `<foo/>`; both `<p>`s show `a` and the box |
+
+**Related.** DIAGNOSTICS-2.3, DIAGNOSTICS-2.5, NAMES-1.7.
+
+**Status.** Open: #2857 (whether a tag made with a blank for a reference in error also reports what
+the blank does to it).
+
+### DIAGNOSTICS-2.5: an error doesn't stop the rest of the document
+
+**Rule.** The component in error shows its box in its place, or beside what it can still show
+(DIAGNOSTICS-1.2). The rest of the document renders. A reference to a component in error is
+missing (VALUES-1.2) and shows `＿`.
+- **Inside a tag that can't show an error** (a `<math>`, a list, an `<answer>`, a `<line>`, a
+  `<feedback>` or table cell holding a `<p>`), the tag is made with `＿` in the error's place, and
+  the box follows the outermost such tag, in the nearest tag that can show it, or below a
+  `<graph>`.
+- **Content made in its parent's place** (a case, an option, a repeat's template, a `<group>`)
+  shows its box where it is made.
+- **A cycle**, found at load or by the load's backstop, is `e0005` at a component on it, and the
+  rest renders (NAMES-1.7).
+
+**Examples.**
+| Written | Result |
+|---|---|
+| `<p>a <bogus/> b</p><p>c</p>` | `a`, a box, `b`; then `c` |
+| `<math>1 + $nothing</math><p>c</p>` | shows `1 + ＿`, a box after the math, then `c`; `e0104` at `$nothing` |
+| `<math name="a">$b</math><math name="b">$a</math><p>c</p>` | two boxes, then `c`; `e0005` at `$b` and at `$a` |
+| `<answer><award credit="$typo">x</award></answer>` | a working answer, then a box; `e0104` at `$typo` |
+
+**Exceptions.** What the rest of a tag does with `＿` in an attribute (the credit
+`<award credit="$typo">` gives, whether `hide="$typo"` hides) is not specified: the error must be
+fixed, so no test depends on it.
+
+**Why.** One mistake shouldn't hide the rest of the document from an author who is fixing it, or
+from a reader.
+
+**Related.** DIAGNOSTICS-1.2, DIAGNOSTICS-2.4, VALUES-1.2, NAMES-1.7.
+
+**Status.** Known violations: #2857 (an error other than `e0104`–`e0106` inside a `<math>` makes
+the whole tag the error: `<math>1 + <bogus/></math>` is one box; a `<bogus/>` in a graph's
+`<annotations>` or `<legend>`), #2854 (cycles the load check misses hang or overflow), #3071 (a
+cycle after an update, or one where no composite can be singled out, still stops the document).
+
+### DIAGNOSTICS-2.6: the diagnostics are the same after a reload
+
+**Rule.** A reload restores what the reader saw (SAVING-2.1), and that includes the diagnostics.
+
+**Examples.**
+| Written | Result |
+|---|---|
+| `<mathList name="l">1 2 3</mathList><mathInput name="i" prefill="1"/><p>$l[$i]</p>`, with `0` typed, then reloaded | info `w0104` at `$l[$i]`, before and after |
+| `<mathInput name="s" prefill="1"/><sampleRandomNumbers type="gaussian" standardDeviation="$s"/>`, with `-1` typed, then reloaded | info `w0126` at the tag, before and after |
+
+**Related.** SAVING-2.1, DIAGNOSTICS-2.9.
+
+**Status.** Known violations: #2506 (a warning a component decides, shown and then hidden, isn't
+reported after a reload with it hidden), #1499 (an index past the end of a repeat that shrank),
+#3071 (a copy that made nothing can explain why with another info after a reload).
+
+---
+
+## Which conditions are errors
+
+### DIAGNOSTICS-2.7: a reference the DoenetML proves can never give anything is an error
+
+**Rule.** A reference that, by the DoenetML alone, can never give anything is an error at the
+reference, decided at load, bare or on a tag. That covers a name with no referent (a typo), an
+ambiguous name, a property the component doesn't have, a literal index below 1 or past an end the
+DoenetML fixes, an index into a group of several, a name or property after a collection, and a
+name or index whose meaning depends on the branch shown (CHOICES-1.5). A reference that may give
+something as the document runs is missing instead, with an info or a warning (DIAGNOSTICS-2.2): an
+index past the end of a list whose length can change, an index from an input, a case or iteration
+not made yet.
+
+**Examples.**
+| Written | Result |
+|---|---|
+| `<math name="mass">2</math><p>$mas</p>` | `e0104` at `$mas`: "… Check its spelling, or give the component it should name that name." |
+| `<section><math name="x">1</math></section><section><math name="x">2</math></section><p>$x</p>` | `e0105` at `$x`: "more than one component has that name where it is written" |
+| `<math name="m">x</math><p>$m.foo</p>` | `e0106` at `$m.foo`: "a `<math>` has no property `foo`" |
+| `<mathList name="l">1 2 3</mathList><p>$l[0]</p>` | `e0104` at `$l[0]` |
+| `<booleanInput name="b"/><conditionalContent name="cc"><case condition="$b"><math name="x">1</math></case><else><text>no</text></else></conditionalContent><p>$cc.x</p>` | `e0093` at `$cc.x`: "the `<else>` of `cc` has no `x`" |
+| the same, with `<text name="x">no</text>` in the `<else>` | `e0094` at `$cc.x`: "`x` is a `<math>` in one case of `cc` and a `<text>` in another" |
+| `<math extend="$nothing"/><p>c</p>` | `e0104` at `$nothing`, a box in place of the math; then `c` |
+| `<mathInput name="n" prefill="2"/><repeatForSequence name="r" length="$n" valueName="v"><math>$v</math></repeatForSequence><p>$r[3]</p>` | no error: `＿`, since the length can change |
+
+**Exceptions.**
+- Wrong content inside a tag that is still made is not covered: an invalid child is a warning
+  (`w0107`), and a type mix in content is a warning with `＿` in its place (VALUES-1.1).
+- Where the load can't tell, the reference stays a warning or an info: a false error is worse than
+  a missed one.
+
+**Why.** An error is for DoenetML that can't do anything reasonable as written. A reference that
+can never give anything is such DoenetML, as much as one whose meaning changes with the branch
+shown.
+
+**Related.** DIAGNOSTICS-1.1, DIAGNOSTICS-2.1, VALUES-1.2, NAMES-1.2, NAMES-1.3, CHOICES-1.5, LISTS-1.3.
+
+**Status.** Known violations: #2674. An index into a group of several (`<group name="g"><math>1</math><math>2</math></group><p>$g[1]</p>`)
+is warning `w0188`; a literal index past a fixed end (`$l[5]` of a 3-entry list) is a silent `＿`;
+so are the other forms of an index or a name after a property or collection.
+
+### DIAGNOSTICS-2.8: an attribute that can't be honored is an error; one that is ignored is a warning
+
+**Rule.**
+- **An attribute the tag doesn't have** is error `e0004` at the attribute, whether the tag is
+  written plainly or with `copy`, `copyWithState` or `extend`. The tag is made as if the attribute
+  weren't written, and a box follows it (DIAGNOSTICS-1.2). A `<module>`'s attribute it doesn't
+  declare is the same.
+- **An attribute value the DoenetML shows is invalid** (a keyword the attribute doesn't take, text
+  where it reads a number or a boolean) is an error at the attribute, the same as an attribute the
+  tag doesn't have: the tag is made as if it weren't written, and a box follows it.
+- **An attribute ignored in deference to another** is a warning at the ignored one: one that
+  overspecifies (`w0007`, `w0202`), or one written twice (`w0201`).
+- **An attribute the tag has that does nothing as written** (a mode it doesn't apply to) is a
+  warning saying which mode reads it (`w0217`), never silence.
+- **An attribute an `extend` can't apply** follows REFERENCES-1.9.
+
+**Examples.**
+| Written | Result |
+|---|---|
+| `<math foo="1">x</math>` | shows `x`; `e0004` at `foo="1"` |
+| `<math name="m">x</math><math copy="$m" foo="1"/>` | shows `x` twice; `e0004` at `foo="1"` |
+| `<module name="m"><moduleAttributes><math name="a">1</math></moduleAttributes><p>$a</p></module><module extend="$m" b="2"/>` | the module is shown twice; `e0004` at `b="2"` |
+| `<list type="banana">1 2</list>` | a list of maths, `1, 2`, typed from what it holds; `e0099` at `type="banana"` |
+| `<vector tail="(1,2)" head="(3,4)" displacement="(1,1)"/>` | shows `(1, 1)`; `w0007` at `head="(3,4)"` |
+| `<sampleRandomNumbers type="uniform" mean="3"/>` | `w0217` at `mean="3"`: "a `<sampleRandomNumbers>` reads it only when `type` is `gaussian` or `poisson`" |
+
+**Exceptions.** A value that comes from a reference that can change is judged as the document
+runs: while it is invalid, the attribute is read as not written, with an info (DIAGNOSTICS-2.2).
+`<number displayDigits="$n">` with `n` from an input is not an error.
+
+**Why.** An attribute the tag doesn't have, or a value it can't read, can do nothing reasonable,
+so it is an error: a misspelled keyword is the same mistake as a misspelled attribute, and as easy
+to miss when the tag still works. Making the
+tag without it keeps what can still be shown (DIAGNOSTICS-2.5).
+
+**Related.** DIAGNOSTICS-1.2, DIAGNOSTICS-2.1, DIAGNOSTICS-2.5, REFERENCES-1.9, COPIES-1.9.
+
+**Status.** Known violations: #3072 (an invalid value is error `e0099` only on `<list type>`;
+`<sort type="banana">` is warning `w0145`, `<math simplify="banana">` and a sampler's or slider's
+`type` are warning `i0048` at the whole tag, and `displayDigits="abc"` and `draggable="maybe"` are
+silent), #2825 (no box after a tag with an attribute in error).
+
+---
+
+## Diagnostics over time
+
+### DIAGNOSTICS-2.9: a diagnostic about a value follows the value
+
+**Rule.** An info explains why nothing shows now, so it appears when its condition starts and goes
+away when the condition ends. While the condition holds there is one of it. A diagnostic is
+reported only while its component is shown, so not inside content a composite withholds, such as a
+case that isn't chosen; content hidden with `hide` still counts as shown. A diagnostic goes when
+its component is deleted.
+
+**Examples.**
+| Written | Result |
+|---|---|
+| `<mathList name="l">1 2 3</mathList><mathInput name="i" prefill="0"/><p>$l[$i]</p>` | info `w0104` at `$l[$i]`; typing `2` shows `2` and removes it; typing `0` brings it back, once |
+| `<booleanInput name="b"/><conditionalContent name="cc"><case condition="$b"><section name="S"><math>x</math></section></case></conditionalContent><collect from="$cc.S" componentType="math"/>` | info `w0072`; checking `b` removes it; unchecking brings it back |
+
+**Exceptions.** A `copy` keeps the diagnostic it was made with, as it keeps what it shows
+(COPIES-1.1), through a reload too.
+
+**Related.** DIAGNOSTICS-2.2, DIAGNOSTICS-2.6, COPIES-1.1.
+
+**Status.** Known violations: #1499 (`w0181`, past the end of a repeat that shrank, is reported
+only after a reload), #2729 (the editor's diagnostics from load are never decided again).
+
+---
+
+## Tier 3
+
+- **A code's letter is the level it was first raised at.** Each place that reports a code picks
+  its level (`packages/i18n/README.md`), so `doenet-w0104` can be an info and `doenet-i0048` a
+  warning. A new core may renumber, as long as each condition keeps one code.
+- **A load that would stop on a cycle is rebuilt** with one more component on the cycle made
+  `e0005`, up to five times, and only then stops. The cap is the JavaScript core's; the rule
+  is DIAGNOSTICS-2.5.
+- **An error the JavaScript core reports after load** fails a test (`errorsAfterLoad`), and in
+  production is reported as a warning, with `＿` in place of the component. It is how the core
+  enforces DIAGNOSTICS-1.1 on itself, not a behavior an author sees.

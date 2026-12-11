@@ -1,6 +1,7 @@
 import { glob } from "glob";
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { lezerToDast } from "../src/lezer-to-dast";
 import { toXml } from "../src/dast-to-xml/dast-util-to-xml";
 import { prettyPrint } from "../src/pretty-printer";
@@ -107,8 +108,9 @@ describe("Prettier", async () => {
         // Regular parsing tests
         const files = glob
             .sync(
-                new URL("./fragments/*pretty*.doenet", import.meta.url)
-                    .pathname,
+                fileURLToPath(
+                    new URL("./fragments/*pretty*.doenet", import.meta.url),
+                ),
             )
             .filter((f) => !f.includes("-bad"));
         const fileMap: Record<string, string> = Object.fromEntries(
@@ -230,7 +232,6 @@ describe("Prettier", async () => {
             "<p>$(x)_0</p>",
             "<p>$(x)[1]</p>",
             "<p>$(x).y</p>",
-            "<p>$(x){z}</p>",
             "<p>$$(f)[1]</p>",
             "<p>$(a-b)</p>",
             // An element between the brackets puts a warning node between the
@@ -247,6 +248,8 @@ describe("Prettier", async () => {
         const dropped = [
             ["<p>$(x) hi</p>", "<p>$x hi</p>"],
             ["<p>$(x).5</p>", "<p>$x.5</p>"],
+            // A `{` after a v0.7 reference is ordinary text.
+            ["<p>$(x){z}</p>", "<p>$x{z}</p>"],
             ["<p>$(x)</p>", "<p>$x</p>"],
         ];
         // Both modes. The printer feeds mode-dependent output into the paren

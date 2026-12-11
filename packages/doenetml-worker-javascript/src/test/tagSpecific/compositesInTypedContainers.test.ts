@@ -28,6 +28,30 @@ describe("Content-transparent composites inside typed containers @group2", () =>
         ].stateValues.value.toString();
     }
 
+    /**
+     * The value as `mathValueOf` gives it, and how many type mismatches
+     * (`doenet-w0203`) the document has.
+     */
+    async function mathValueAndMismatches(doenetML: string, name: string) {
+        const { core, resolvePathToNodeIdx } = await createTestCore({
+            doenetML,
+        });
+        const stateVariables = await core.returnAllStateVariables(false, true);
+        return {
+            value: stateVariables[
+                await resolvePathToNodeIdx(name)
+            ].stateValues.value.toString(),
+            mismatches: core.core!.diagnostics.filter(
+                (diagnostic: any) => diagnostic.code === "doenet-w0203",
+            ).length,
+        };
+    }
+
+    // A `<repeat>`, `<repeatForSequence>` or `<collect>` of several is a list,
+    // and a list in a math outside brackets is a type mismatch, the blank
+    // with `doenet-w0203` (F decisions 1, D81 item 5); in brackets it expands
+    // to its items (D82), which is what these tests guard.
+
     /** The numbers a `<numberList>` expands to. */
     async function numbersOf(doenetML: string, name: string) {
         const { core, resolvePathToNodeIdx } = await createTestCore({
@@ -47,7 +71,7 @@ describe("Content-transparent composites inside typed containers @group2", () =>
         ).eq("1 + 2 * 3");
     });
 
-    it("<group> inside <numberList>", async () => {
+    it("<group> inside <numberList>", { tags: ["internal"] }, async () => {
         expect(
             await numbersOf(
                 `<numberList name="nl"><group><number>1</number><number>2</number></group> 5</numberList>`,
@@ -58,20 +82,32 @@ describe("Content-transparent composites inside typed containers @group2", () =>
 
     it("<repeat> inside <math>", async () => {
         expect(
-            await mathValueOf(
+            await mathValueAndMismatches(
                 `<math name="m"><repeat for="1 2 3" valueName="v">$v</repeat></math>`,
                 "m",
             ),
-        ).eq("1, 2, 3");
+        ).eqls({ value: "＿", mismatches: 1 });
+        expect(
+            await mathValueAndMismatches(
+                `<math name="m">(<repeat for="1 2 3" valueName="v">$v</repeat>)</math>`,
+                "m",
+            ),
+        ).eqls({ value: "(1, 2, 3)", mismatches: 0 });
     });
 
     it("<repeatForSequence> inside <math>", async () => {
         expect(
-            await mathValueOf(
+            await mathValueAndMismatches(
                 `<math name="m"><repeatForSequence to="2" valueName="v">$v</repeatForSequence></math>`,
                 "m",
             ),
-        ).eq("1, 2");
+        ).eqls({ value: "＿", mismatches: 1 });
+        expect(
+            await mathValueAndMismatches(
+                `<math name="m">(<repeatForSequence to="2" valueName="v">$v</repeatForSequence>)</math>`,
+                "m",
+            ),
+        ).eqls({ value: "(1, 2)", mismatches: 0 });
     });
 
     it("<select> inside <math>", async () => {
@@ -92,7 +128,7 @@ describe("Content-transparent composites inside typed containers @group2", () =>
         ).eq("1");
     });
 
-    it("<shuffle> inside <numberList>", async () => {
+    it("<shuffle> inside <numberList>", { tags: ["internal"] }, async () => {
         // Order is by definition unpredictable; what the schema mark asserts is
         // that all three numbers reach the `<numberList>`.
         expect(
@@ -105,7 +141,7 @@ describe("Content-transparent composites inside typed containers @group2", () =>
         ).eqls([1, 2, 3]);
     });
 
-    it("<sort> inside <numberList>", async () => {
+    it("<sort> inside <numberList>", { tags: ["internal"] }, async () => {
         expect(
             await numbersOf(
                 `<numberList name="nl"><sort>3 1 2</sort></numberList>`,
@@ -116,12 +152,19 @@ describe("Content-transparent composites inside typed containers @group2", () =>
 
     it("<collect> inside <math>", async () => {
         expect(
-            await mathValueOf(
+            await mathValueAndMismatches(
                 `<graph name="g"><point name="P">(1,2)</point><point name="Q">(3,4)</point></graph>
                  <math name="m"><collect from="$g" componentType="point" /></math>`,
                 "m",
             ),
-        ).eq("(1, 2), (3, 4)");
+        ).eqls({ value: "＿", mismatches: 1 });
+        expect(
+            await mathValueAndMismatches(
+                `<graph name="g"><point name="P">(1,2)</point><point name="Q">(3,4)</point></graph>
+                 <math name="m">(<collect from="$g" componentType="point" />)</math>`,
+                "m",
+            ),
+        ).eqls({ value: "((1, 2), (3, 4))", mismatches: 0 });
     });
 
     it("<setup> contributes nothing inside <math>", async () => {
@@ -133,14 +176,18 @@ describe("Content-transparent composites inside typed containers @group2", () =>
         ).eq("1 + 2");
     });
 
-    it("<setup> contributes nothing inside <numberList>", async () => {
-        expect(
-            await numbersOf(
-                `<numberList name="nl"><setup><number name="q">3</number></setup>1 2</numberList>`,
-                "nl",
-            ),
-        ).eqls([1, 2]);
-    });
+    it(
+        "<setup> contributes nothing inside <numberList>",
+        { tags: ["internal"] },
+        async () => {
+            expect(
+                await numbersOf(
+                    `<numberList name="nl"><setup><number name="q">3</number></setup>1 2</numberList>`,
+                    "nl",
+                ),
+            ).eqls([1, 2]);
+        },
+    );
 });
 
 /**
@@ -166,7 +213,7 @@ describe("Composites with a fixed replacement type @group2", () => {
             );
     }
 
-    it("<split> expands to text", async () => {
+    it("<split> expands to text", { tags: ["internal"] }, async () => {
         expect(
             await childComponentTypes(
                 `<p name="p"><split>a b</split></p>`,
@@ -175,7 +222,7 @@ describe("Composites with a fixed replacement type @group2", () => {
         ).eqls(["text", "text", "text"]);
     });
 
-    it("<intersection> expands to point", async () => {
+    it("<intersection> expands to point", { tags: ["internal"] }, async () => {
         expect(
             await childComponentTypes(
                 `<graph name="g"><line name="l1">y=x</line><line name="l2">y=-x</line><intersection>$l1 $l2</intersection></graph>`,

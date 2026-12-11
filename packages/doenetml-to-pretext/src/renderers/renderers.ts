@@ -124,6 +124,9 @@ export const PRETEXT_TEXT_MODE_COMPONENTS: RendererObject = {
     isBetween: {
         component: PretextComponent.Boolean,
     },
+    isBlank: {
+        component: PretextComponent.Boolean,
+    },
     isInteger: {
         component: PretextComponent.Boolean,
     },
@@ -157,7 +160,7 @@ export const PRETEXT_TEXT_MODE_COMPONENTS: RendererObject = {
         component: PretextComponent.Spreadsheet,
     },
     // `<tabular>`/`<row>`/`<cell>` keep their names in PreTeXt, but not their
-    // attribute spellings, and a `<col>` has to be written from the
+    // attribute spellings, and a PreTeXt `<col>` has to be written from the
     // `<tabular>`'s `columnSpecs` — so they cannot ride the pass-through
     // fallback.
     tabular: {
@@ -268,7 +271,8 @@ export const PRETEXT_TEXT_MODE_COMPONENTS: RendererObject = {
         component: PretextComponent._Fragment,
         passthroughChildren: true,
     },
-    // Ref and Xref are treated the same, but PreTeXt only has <xref>.
+    // Ref and Xref share a renderer: a link within the document becomes a
+    // PreTeXt <xref>, a link to a URL becomes a <url>.
     ref: { component: PretextComponent.Xref, passthroughChildren: true },
     xref: { component: PretextComponent.Xref, passthroughChildren: true },
     ol: { component: PretextComponent.Ol, passthroughChildren: true },

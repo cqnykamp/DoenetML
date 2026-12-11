@@ -52,6 +52,55 @@ export type MessageKey =
     | "orbital-remove-arrow"
     | "orbital-row-label"
     | "pretzel-answer"
+    | "matching-default-name"
+    | "matching-match-select-label"
+    | "matching-match-group-label"
+    | "matching-not-matched"
+    | "matching-matched-to"
+    | "matching-choose-matches"
+    | "matching-remove"
+    | "matching-reset"
+    | "matching-instructions"
+    | "matching-instructions-multiple"
+    | "matching-announce-matched"
+    | "matching-announce-matched-letter"
+    | "matching-announce-unmatched"
+    | "matching-announce-reset"
+    | "matching-announce-returned"
+    | "matching-move-select-label"
+    | "matching-apply-match"
+    | "matching-apply-match-label"
+    | "matching-apply-move"
+    | "matching-apply-move-label"
+    | "matching-all-placed"
+    | "matching-pending-match"
+    | "matching-pending-move"
+    | "matching-pending-check-blocked"
+    | "matching-placed-list-label"
+    | "matching-feedback-check-item"
+    | "matching-feedback-item-name"
+    | "matching-feedback-summary"
+    | "cardsort-default-name"
+    | "cardsort-card-fallback"
+    | "cardsort-instructions"
+    | "cardsort-num-piles-hint"
+    | "cardsort-pile-name"
+    | "cardsort-option-pool"
+    | "cardsort-option-new-pile"
+    | "cardsort-new-pile-zone"
+    | "cardsort-drop-hint"
+    | "cardsort-remove"
+    | "cardsort-pool-empty"
+    | "cardsort-not-placed"
+    | "cardsort-announce-moved"
+    | "cardsort-announce-new-pile"
+    | "cardsort-announce-new-pile-with"
+    | "cardsort-announce-returned"
+    | "cardsort-announce-pile-removed"
+    | "cardsort-announce-reset"
+    | "cardsort-feedback-check-card"
+    | "cardsort-feedback-card-name"
+    | "cardsort-feedback-summary"
     | "summary-statistics-caption"
     | "math-input-preview-region"
     | "math-input-preview"
@@ -77,6 +126,20 @@ export type MessageKey =
     | "core-start-retry"
     | "saved-state-unavailable"
     | "saved-state-from-older-version"
+    | "saved-state-held"
+    | "saved-state-replace"
+    | "parsons-source-heading"
+    | "parsons-solution-heading"
+    | "parsons-reset"
+    | "parsons-instructions"
+    | "parsons-instructions-indent"
+    | "parsons-moved-to-solution"
+    | "parsons-moved-to-solution-indent"
+    | "parsons-moved-to-source"
+    | "parsons-block-indent"
+    | "parsons-reset-done"
+    | "parsons-remove-empty-row"
+    | "parsons-empty-row-removed"
     | "color.black"
     | "color.white"
     | "color.gray"
@@ -135,6 +198,10 @@ export type MessageKey =
     | "boolean-false"
     | "answer-submit-label"
     | "answer-submit-label-no-correctness"
+    | "matching-premises-label"
+    | "matching-responses-label"
+    | "cardsort-pool-label"
+    | "cardsort-piles-label"
     | "section-name.activity"
     | "section-name.aside"
     | "section-name.cascade"
@@ -300,6 +367,7 @@ export type MessageKey =
     | "ion-name-oxidation-state"
     | "chemistry-invalid-symbol"
     | "chemistry-invalid-ionic-compound"
+    | "missing-value-blank"
     | "math-embedded-input-blank"
     | "math-embedded-input-blank-ordinal"
     | "chart-box-summary"
@@ -319,6 +387,7 @@ export type MessageKey =
     | "attract-to-without-nearest-point"
     | "constrain-to-without-nearest-point"
     | "constrain-to-interior-without-nearest-point"
+    | "angle-not-a-number"
     | "choice-input-label-position-ignored"
     | "choice-input-indices-count-mismatch"
     | "pretzel-indices-count-mismatch"
@@ -334,6 +403,12 @@ export type MessageKey =
     | "invalid-variable-value"
     | "variant-index-must-be-number"
     | "variant-index-must-be-integer"
+    | "variant-name-unknown"
+    | "variant-control-reference"
+    | "variant-name-repeated"
+    | "variants-all-excluded"
+    | "variant-control-made-from"
+    | "reference-to-variant-control"
     | "side-by-side-absolute-widths"
     | "side-by-side-absolute-margins"
     | "side-by-side-no-block-child"
@@ -362,6 +437,9 @@ export type MessageKey =
     | "circle-change-center-non-numerical"
     | "function-domain-insufficient-dimensions"
     | "function-domain-invalid-format"
+    | "function-argument-count"
+    | "derivative-variables-drop-inputs"
+    | "collect-component-type-missing"
     | "function-ignoring-non-numerical"
     | "function-ignoring-empty"
     | "function-points-too-close"
@@ -406,7 +484,18 @@ export type MessageKey =
     | "collect-no-source"
     | "collect-invalid-component-type"
     | "reference-index-unavailable"
+    | "reference-index-selects-nothing"
+    | "reference-index-selects-child"
+    | "reference-index-use-property"
+    | "reference-index-past-instances"
+    | "reference-name-missing-in-branch"
+    | "reference-name-types-differ-in-branches"
+    | "reference-branches-hold-several"
+    | "reference-property-partly-held"
+    | "reference-property-after-several"
+    | "reference-name-after-collection"
     | "component-action-unavailable"
+    | "action-target-not-shown"
     | "data-frame-inconsistent-row-lengths"
     | "data-frame-duplicate-column-names"
     | "data-frame-missing-column-name"
@@ -418,10 +507,27 @@ export type MessageKey =
     | "answer-invalid-type"
     | "module-attribute-child-needs-name"
     | "module-attribute-name-already-defined"
+    | "module-attribute-refers-to-itself"
     | "conditional-content-condition-ignored"
     | "slider-markers-type-mismatch"
     | "pretzel-problem-needs-statement-and-answer"
+    | "pretzel-problem-copy-not-supported"
+    | "pretzel-extend-changes-ignored"
     | "pretzel-circuit-first-problem-distractor"
+    | "matching-no-premises"
+    | "matching-no-responses"
+    | "matching-reference-not-response"
+    | "matching-premise-multiple-matches"
+    | "matching-group-multiple-responses"
+    | "matching-nested-match"
+    | "matching-all-premises-hidden"
+    | "cardsort-no-cards"
+    | "cardsort-no-piles"
+    | "cardsort-empty-pile"
+    | "cardsort-non-card-in-pile"
+    | "cardsort-nested-pile"
+    | "cardsort-indistinguishable-cards"
+    | "cardsort-response-in-pile"
     | "attribute-invalid-values"
     | "attribute-must-be-references"
     | "math-input-invalid-function-names"
@@ -436,6 +542,7 @@ export type MessageKey =
     | "variant-num-to-select-not-constant-number"
     | "variant-with-replacement-not-constant-boolean"
     | "variant-select-weight-disables-unique"
+    | "variant-select-options-not-written"
     | "variant-coprime-undetermined"
     | "variant-attribute-not-constant"
     | "variant-attribute-not-number"
@@ -451,7 +558,13 @@ export type MessageKey =
     | "prefigure-curve-unsupported-definition-type"
     | "prefigure-region-flip-functions-unsupported"
     | "prefigure-region-non-formula-child"
+    | "prefigure-formula-unsupported"
     | "prefigure-label-position-unsupported"
+    | "prefigure-field-non-formula-function"
+    | "prefigure-field-function-undefined"
+    | "prefigure-slope-field-mark-length-ignored"
+    | "prefigure-vector-field-normalize-unequal-scales"
+    | "prefigure-field-line-style-ignored"
     | "prefigure-fill-style-unsupported"
     | "prefigure-line-style-unknown"
     | "prefigure-marker-style-mapped-to-diamond"
@@ -467,8 +580,58 @@ export type MessageKey =
     | "reference-index-not-a-number"
     | "extend-attribute-ignored"
     | "extend-children-ignored"
+    | "copy-children-ignored"
+    | "action-target-not-one-value"
+    | "latex-not-read-as-math"
+    | "content-unused-attributes-give-value"
+    | "matrix-math-child-ignored"
+    | "copy-attribute-invalid-for-component"
+    | "attribute-name-case"
+    | "attribute-written-twice"
+    | "boolean-number-mix"
+    | "counted-boolean-compared-with-number"
+    | "text-ordered-against-number"
+    | "list-brackets-unmatched"
+    | "list-math-pieces-read-as-products"
+    | "list-math-child-with-commas"
+    | "list-type-unknown"
+    | "list-math-tuples-in-graph"
+    | "input-written-where-not-shown"
+    | "list-in-brackets-empty"
+    | "interval-endpoints-too-many"
+    | "list-text-entry-holds-comma"
+    | "math-input-entered-list"
+    | "list-reference-joins-entry"
+    | "extend-attribute-changes-content"
+    | "extend-children-change-content"
+    | "extend-choice-input-choices"
+    | "extend-choice-input-shuffle-order"
+    | "extend-answer-grading-attribute"
+    | "extend-answer-children"
+    | "extend-module-attribute"
+    | "extend-part-of-choosing-tag"
+    | "extend-award-or-choice"
+    | "type-change-unrelated"
+    | "type-change-input-from-value"
+    | "type-change-from-container"
+    | "type-change-composite-not-one"
+    | "type-change-own-type-only"
+    | "type-change-composite-types-differ"
+    | "type-change-composite-type-unknown"
+    | "type-change-index-names-nothing"
+    | "type-change-composite-holds-nothing"
+    | "type-change-property-not-one-value"
+    | "type-change-value-not-convertible"
+    | "attribute-empty"
+    | "attribute-not-a-number"
     | "children-invalid-attribute-format"
     | "children-invalid"
+    | "list-item-in-list"
+    | "list-item-type-unknown"
+    | "attribute-ignored-in-mode"
+    | "component-size-unreadable"
+    | "component-size-em-is-percentage"
+    | "component-size-past-all-the-space"
     | "attribute-value-invalid-using-default"
     | "attribute-value-invalid-ignoring"
     | "doenetml-version-not-found"
@@ -492,6 +655,8 @@ export type MessageKey =
     | "index-element-not-used-as-index"
     | "name-attribute-invalid"
     | "component-name-invalid-start"
+    | "attribute-name-invalid-start"
+    | "repeat-value-name-is-index-name"
     | "answer-video-watched-missing-video"
     | "answer-video-watched-video-not-reference"
     | "answer-name-not-single-text"
@@ -503,6 +668,8 @@ export type MessageKey =
     | "deprecated-attribute-ignored"
     | "deprecated-attribute-to-child"
     | "deprecated-attribute-value-renamed"
+    | "deprecated-attribute-modify-indirectly"
+    | "deprecated-index-selects-child"
     | "pluralize-english-only"
     | "schema-element-unrecognized"
     | "schema-element-not-allowed-at-root"
@@ -523,6 +690,7 @@ export type MessageKey =
     | "select-from-sequence-coprime-single-number"
     | "select-from-sequence-excluded-too-many-combinations"
     | "select-from-sequence-coprime-none-found"
+    | "select-from-sequence-coprime-draws-exhausted"
     | "select-from-sequence-too-few-unique-values"
     | "select-prime-numbers-too-few-values"
     | "select-prime-numbers-values-count-mismatch"
@@ -573,6 +741,56 @@ export type MessageKey =
     | "chart-histogram-cut-points-invalid"
     | "chart-histogram-categories-ignored"
     | "chart-histogram-bar-width-ignored"
+    | "copy-with-state-changes-choice"
+    | "copy-with-state-adds-options"
+    | "choice-parameter-reader-changeable"
+    | "choice-not-always-possible"
+    | "choice-parameter-not-analysable"
+    | "choice-parameter-not-a-number"
+    | "copy-with-state-of-uri"
+    | "copy-with-state-attribute-reaches-choice"
+    | "reorder-items-of-several-types"
+    | "sort-needs-sort-by-prop"
+    | "attribute-written-as-reference"
+    | "sort-by-prop-names-nothing"
+    | "answer-responses-of-several-types"
+    | "answer-response-field-names-nothing"
+    | "answer-response-singular-of-several"
+    | "property-type-undecided"
+    | "answer-type-disagrees-with-input"
+    | "update-value-type-disagrees-with-target"
+    | "update-value-targets-of-several-types"
+    | "update-value-list-not-set"
+    | "award-content-type-mix"
+    | "award-list-compared-with-one-value"
+    | "award-content-several-inputs"
+    | "award-content-for-answer-input"
+    | "answer-label-not-on-input"
+    | "choice-reference-in-choice-input"
+    | "action-target-not-a-component"
+    | "repeat-for-items-of-several-types"
+    | "sort-item-of-several"
+    | "reference-name-missing-in-some-branch"
+    | "reference-name-item-type-unreadable"
+    | "reference-name-type-changes-with-branch"
+    | "reference-index-into-select-of-no-options"
+    | "reference-names-nothing"
+    | "reference-names-several"
+    | "reference-property-not-on-component"
+    | "reference-index-into-branches"
+    | "weight-ignored-without-aggregate-scores"
+    | "parsons-no-solution-blocks"
+    | "parsons-distractor-in-any-order"
+    | "parsons-indent-out-of-range"
+    | "parsons-nested-any-order"
+    | "parsons-block-outside-parsons"
+    | "parsons-horizontal-ignores-indent"
+    | "parsons-horizontal-block-too-long"
+    | "parsons-any-order-too-few"
+    | "parsons-single-solution-block"
+    | "parsons-empty-block"
+    | "parsons-duplicate-blocks"
+    | "tabular-column-cells-ignored"
     | "editor-update-viewer"
     | "editor-update-viewer-title"
     | "editor-variant"
@@ -691,6 +909,55 @@ export const MESSAGE_KEYS: readonly MessageKey[] = [
     "orbital-remove-arrow",
     "orbital-row-label",
     "pretzel-answer",
+    "matching-default-name",
+    "matching-match-select-label",
+    "matching-match-group-label",
+    "matching-not-matched",
+    "matching-matched-to",
+    "matching-choose-matches",
+    "matching-remove",
+    "matching-reset",
+    "matching-instructions",
+    "matching-instructions-multiple",
+    "matching-announce-matched",
+    "matching-announce-matched-letter",
+    "matching-announce-unmatched",
+    "matching-announce-reset",
+    "matching-announce-returned",
+    "matching-move-select-label",
+    "matching-apply-match",
+    "matching-apply-match-label",
+    "matching-apply-move",
+    "matching-apply-move-label",
+    "matching-all-placed",
+    "matching-pending-match",
+    "matching-pending-move",
+    "matching-pending-check-blocked",
+    "matching-placed-list-label",
+    "matching-feedback-check-item",
+    "matching-feedback-item-name",
+    "matching-feedback-summary",
+    "cardsort-default-name",
+    "cardsort-card-fallback",
+    "cardsort-instructions",
+    "cardsort-num-piles-hint",
+    "cardsort-pile-name",
+    "cardsort-option-pool",
+    "cardsort-option-new-pile",
+    "cardsort-new-pile-zone",
+    "cardsort-drop-hint",
+    "cardsort-remove",
+    "cardsort-pool-empty",
+    "cardsort-not-placed",
+    "cardsort-announce-moved",
+    "cardsort-announce-new-pile",
+    "cardsort-announce-new-pile-with",
+    "cardsort-announce-returned",
+    "cardsort-announce-pile-removed",
+    "cardsort-announce-reset",
+    "cardsort-feedback-check-card",
+    "cardsort-feedback-card-name",
+    "cardsort-feedback-summary",
     "summary-statistics-caption",
     "math-input-preview-region",
     "math-input-preview",
@@ -716,6 +983,20 @@ export const MESSAGE_KEYS: readonly MessageKey[] = [
     "core-start-retry",
     "saved-state-unavailable",
     "saved-state-from-older-version",
+    "saved-state-held",
+    "saved-state-replace",
+    "parsons-source-heading",
+    "parsons-solution-heading",
+    "parsons-reset",
+    "parsons-instructions",
+    "parsons-instructions-indent",
+    "parsons-moved-to-solution",
+    "parsons-moved-to-solution-indent",
+    "parsons-moved-to-source",
+    "parsons-block-indent",
+    "parsons-reset-done",
+    "parsons-remove-empty-row",
+    "parsons-empty-row-removed",
     "color.black",
     "color.white",
     "color.gray",
@@ -774,6 +1055,10 @@ export const MESSAGE_KEYS: readonly MessageKey[] = [
     "boolean-false",
     "answer-submit-label",
     "answer-submit-label-no-correctness",
+    "matching-premises-label",
+    "matching-responses-label",
+    "cardsort-pool-label",
+    "cardsort-piles-label",
     "section-name.activity",
     "section-name.aside",
     "section-name.cascade",
@@ -939,6 +1224,7 @@ export const MESSAGE_KEYS: readonly MessageKey[] = [
     "ion-name-oxidation-state",
     "chemistry-invalid-symbol",
     "chemistry-invalid-ionic-compound",
+    "missing-value-blank",
     "math-embedded-input-blank",
     "math-embedded-input-blank-ordinal",
     "chart-box-summary",
@@ -958,6 +1244,7 @@ export const MESSAGE_KEYS: readonly MessageKey[] = [
     "attract-to-without-nearest-point",
     "constrain-to-without-nearest-point",
     "constrain-to-interior-without-nearest-point",
+    "angle-not-a-number",
     "choice-input-label-position-ignored",
     "choice-input-indices-count-mismatch",
     "pretzel-indices-count-mismatch",
@@ -973,6 +1260,12 @@ export const MESSAGE_KEYS: readonly MessageKey[] = [
     "invalid-variable-value",
     "variant-index-must-be-number",
     "variant-index-must-be-integer",
+    "variant-name-unknown",
+    "variant-control-reference",
+    "variant-name-repeated",
+    "variants-all-excluded",
+    "variant-control-made-from",
+    "reference-to-variant-control",
     "side-by-side-absolute-widths",
     "side-by-side-absolute-margins",
     "side-by-side-no-block-child",
@@ -1001,6 +1294,9 @@ export const MESSAGE_KEYS: readonly MessageKey[] = [
     "circle-change-center-non-numerical",
     "function-domain-insufficient-dimensions",
     "function-domain-invalid-format",
+    "function-argument-count",
+    "derivative-variables-drop-inputs",
+    "collect-component-type-missing",
     "function-ignoring-non-numerical",
     "function-ignoring-empty",
     "function-points-too-close",
@@ -1045,7 +1341,18 @@ export const MESSAGE_KEYS: readonly MessageKey[] = [
     "collect-no-source",
     "collect-invalid-component-type",
     "reference-index-unavailable",
+    "reference-index-selects-nothing",
+    "reference-index-selects-child",
+    "reference-index-use-property",
+    "reference-index-past-instances",
+    "reference-name-missing-in-branch",
+    "reference-name-types-differ-in-branches",
+    "reference-branches-hold-several",
+    "reference-property-partly-held",
+    "reference-property-after-several",
+    "reference-name-after-collection",
     "component-action-unavailable",
+    "action-target-not-shown",
     "data-frame-inconsistent-row-lengths",
     "data-frame-duplicate-column-names",
     "data-frame-missing-column-name",
@@ -1057,10 +1364,27 @@ export const MESSAGE_KEYS: readonly MessageKey[] = [
     "answer-invalid-type",
     "module-attribute-child-needs-name",
     "module-attribute-name-already-defined",
+    "module-attribute-refers-to-itself",
     "conditional-content-condition-ignored",
     "slider-markers-type-mismatch",
     "pretzel-problem-needs-statement-and-answer",
+    "pretzel-problem-copy-not-supported",
+    "pretzel-extend-changes-ignored",
     "pretzel-circuit-first-problem-distractor",
+    "matching-no-premises",
+    "matching-no-responses",
+    "matching-reference-not-response",
+    "matching-premise-multiple-matches",
+    "matching-group-multiple-responses",
+    "matching-nested-match",
+    "matching-all-premises-hidden",
+    "cardsort-no-cards",
+    "cardsort-no-piles",
+    "cardsort-empty-pile",
+    "cardsort-non-card-in-pile",
+    "cardsort-nested-pile",
+    "cardsort-indistinguishable-cards",
+    "cardsort-response-in-pile",
     "attribute-invalid-values",
     "attribute-must-be-references",
     "math-input-invalid-function-names",
@@ -1075,6 +1399,7 @@ export const MESSAGE_KEYS: readonly MessageKey[] = [
     "variant-num-to-select-not-constant-number",
     "variant-with-replacement-not-constant-boolean",
     "variant-select-weight-disables-unique",
+    "variant-select-options-not-written",
     "variant-coprime-undetermined",
     "variant-attribute-not-constant",
     "variant-attribute-not-number",
@@ -1090,7 +1415,13 @@ export const MESSAGE_KEYS: readonly MessageKey[] = [
     "prefigure-curve-unsupported-definition-type",
     "prefigure-region-flip-functions-unsupported",
     "prefigure-region-non-formula-child",
+    "prefigure-formula-unsupported",
     "prefigure-label-position-unsupported",
+    "prefigure-field-non-formula-function",
+    "prefigure-field-function-undefined",
+    "prefigure-slope-field-mark-length-ignored",
+    "prefigure-vector-field-normalize-unequal-scales",
+    "prefigure-field-line-style-ignored",
     "prefigure-fill-style-unsupported",
     "prefigure-line-style-unknown",
     "prefigure-marker-style-mapped-to-diamond",
@@ -1106,8 +1437,58 @@ export const MESSAGE_KEYS: readonly MessageKey[] = [
     "reference-index-not-a-number",
     "extend-attribute-ignored",
     "extend-children-ignored",
+    "copy-children-ignored",
+    "action-target-not-one-value",
+    "latex-not-read-as-math",
+    "content-unused-attributes-give-value",
+    "matrix-math-child-ignored",
+    "copy-attribute-invalid-for-component",
+    "attribute-name-case",
+    "attribute-written-twice",
+    "boolean-number-mix",
+    "counted-boolean-compared-with-number",
+    "text-ordered-against-number",
+    "list-brackets-unmatched",
+    "list-math-pieces-read-as-products",
+    "list-math-child-with-commas",
+    "list-type-unknown",
+    "list-math-tuples-in-graph",
+    "input-written-where-not-shown",
+    "list-in-brackets-empty",
+    "interval-endpoints-too-many",
+    "list-text-entry-holds-comma",
+    "math-input-entered-list",
+    "list-reference-joins-entry",
+    "extend-attribute-changes-content",
+    "extend-children-change-content",
+    "extend-choice-input-choices",
+    "extend-choice-input-shuffle-order",
+    "extend-answer-grading-attribute",
+    "extend-answer-children",
+    "extend-module-attribute",
+    "extend-part-of-choosing-tag",
+    "extend-award-or-choice",
+    "type-change-unrelated",
+    "type-change-input-from-value",
+    "type-change-from-container",
+    "type-change-composite-not-one",
+    "type-change-own-type-only",
+    "type-change-composite-types-differ",
+    "type-change-composite-type-unknown",
+    "type-change-index-names-nothing",
+    "type-change-composite-holds-nothing",
+    "type-change-property-not-one-value",
+    "type-change-value-not-convertible",
+    "attribute-empty",
+    "attribute-not-a-number",
     "children-invalid-attribute-format",
     "children-invalid",
+    "list-item-in-list",
+    "list-item-type-unknown",
+    "attribute-ignored-in-mode",
+    "component-size-unreadable",
+    "component-size-em-is-percentage",
+    "component-size-past-all-the-space",
     "attribute-value-invalid-using-default",
     "attribute-value-invalid-ignoring",
     "doenetml-version-not-found",
@@ -1131,6 +1512,8 @@ export const MESSAGE_KEYS: readonly MessageKey[] = [
     "index-element-not-used-as-index",
     "name-attribute-invalid",
     "component-name-invalid-start",
+    "attribute-name-invalid-start",
+    "repeat-value-name-is-index-name",
     "answer-video-watched-missing-video",
     "answer-video-watched-video-not-reference",
     "answer-name-not-single-text",
@@ -1142,6 +1525,8 @@ export const MESSAGE_KEYS: readonly MessageKey[] = [
     "deprecated-attribute-ignored",
     "deprecated-attribute-to-child",
     "deprecated-attribute-value-renamed",
+    "deprecated-attribute-modify-indirectly",
+    "deprecated-index-selects-child",
     "pluralize-english-only",
     "schema-element-unrecognized",
     "schema-element-not-allowed-at-root",
@@ -1162,6 +1547,7 @@ export const MESSAGE_KEYS: readonly MessageKey[] = [
     "select-from-sequence-coprime-single-number",
     "select-from-sequence-excluded-too-many-combinations",
     "select-from-sequence-coprime-none-found",
+    "select-from-sequence-coprime-draws-exhausted",
     "select-from-sequence-too-few-unique-values",
     "select-prime-numbers-too-few-values",
     "select-prime-numbers-values-count-mismatch",
@@ -1212,6 +1598,56 @@ export const MESSAGE_KEYS: readonly MessageKey[] = [
     "chart-histogram-cut-points-invalid",
     "chart-histogram-categories-ignored",
     "chart-histogram-bar-width-ignored",
+    "copy-with-state-changes-choice",
+    "copy-with-state-adds-options",
+    "choice-parameter-reader-changeable",
+    "choice-not-always-possible",
+    "choice-parameter-not-analysable",
+    "choice-parameter-not-a-number",
+    "copy-with-state-of-uri",
+    "copy-with-state-attribute-reaches-choice",
+    "reorder-items-of-several-types",
+    "sort-needs-sort-by-prop",
+    "attribute-written-as-reference",
+    "sort-by-prop-names-nothing",
+    "answer-responses-of-several-types",
+    "answer-response-field-names-nothing",
+    "answer-response-singular-of-several",
+    "property-type-undecided",
+    "answer-type-disagrees-with-input",
+    "update-value-type-disagrees-with-target",
+    "update-value-targets-of-several-types",
+    "update-value-list-not-set",
+    "award-content-type-mix",
+    "award-list-compared-with-one-value",
+    "award-content-several-inputs",
+    "award-content-for-answer-input",
+    "answer-label-not-on-input",
+    "choice-reference-in-choice-input",
+    "action-target-not-a-component",
+    "repeat-for-items-of-several-types",
+    "sort-item-of-several",
+    "reference-name-missing-in-some-branch",
+    "reference-name-item-type-unreadable",
+    "reference-name-type-changes-with-branch",
+    "reference-index-into-select-of-no-options",
+    "reference-names-nothing",
+    "reference-names-several",
+    "reference-property-not-on-component",
+    "reference-index-into-branches",
+    "weight-ignored-without-aggregate-scores",
+    "parsons-no-solution-blocks",
+    "parsons-distractor-in-any-order",
+    "parsons-indent-out-of-range",
+    "parsons-nested-any-order",
+    "parsons-block-outside-parsons",
+    "parsons-horizontal-ignores-indent",
+    "parsons-horizontal-block-too-long",
+    "parsons-any-order-too-few",
+    "parsons-single-solution-block",
+    "parsons-empty-block",
+    "parsons-duplicate-blocks",
+    "tabular-column-cells-ignored",
     "editor-update-viewer",
     "editor-update-viewer-title",
     "editor-variant",

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { principle } from "../principles/principle";
 import { createTestCore, ResolvePathToNodeIdx } from "../utils/test-core";
 import { cleanLatex } from "../utils/math";
 import { getDiagnosticsByType } from "../utils/diagnostics";
@@ -797,7 +798,7 @@ describe("Group tag tests @group2", async () => {
         ).eq("that");
     });
 
-    it("change rendered", async () => {
+    it("change rendered", { tags: ["internal"] }, async () => {
         let { core, resolvePathToNodeIdx } = await createTestCore({
             doenetML: `
       <p><booleanInput name="ren1"><label>rendered 1</label></booleanInput></p>
@@ -914,9 +915,12 @@ describe("Group tag tests @group2", async () => {
         ).eq("Bye");
     });
 
-    it("index into a group holding a reference to a group that mixes components and references", async () => {
-        const { core, resolvePathToNodeIdx } = await createTestCore({
-            doenetML: `
+    it(
+        "index into a group holding a reference to a group that mixes components and references",
+        { tags: principle("LISTS-2.4") },
+        async () => {
+            const { core, resolvePathToNodeIdx } = await createTestCore({
+                doenetML: `
     <mathInput name="n" prefill="2" />
     <sequence name="s" length="$n" />
     <math name="m7">7</math>
@@ -924,36 +928,47 @@ describe("Group tag tests @group2", async () => {
     <group name="h">$g</group>
     <p name="p">$h[1] $h[2] $h[3] $h[4] $h[5] $h[6]</p>
     `,
-        });
+            });
 
-        async function check(text: string) {
-            const stateVariables = await core.returnAllStateVariables(
-                false,
-                true,
+            async function check(text: string) {
+                const stateVariables = await core.returnAllStateVariables(
+                    false,
+                    true,
+                );
+                expect(
+                    stateVariables[await resolvePathToNodeIdx("p")].stateValues
+                        .text,
+                ).eq(text);
+            }
+
+            // `h` holds one reference, to a group holding four components, which
+            // the reference stands for (NAMES-1.3), so an index after `h` names
+            // nothing (D27), with a warning that says so, however many items the
+            // sequence makes.
+            await check("＿ ＿ ＿ ＿ ＿ ＿");
+            const warnings = getDiagnosticsByType(core).warnings;
+            expect(warnings.map((w) => w.code)).eqls(
+                Array(6).fill("doenet-w0188"),
             );
-            expect(
-                stateVariables[await resolvePathToNodeIdx("p")].stateValues
-                    .text,
-            ).eq(text);
-        }
+            expect(warnings.map((w) => w.args?.container)).eqls(
+                Array(6).fill("group"),
+            );
 
-        await check("7 8 1 2 9 ");
+            await updateMathInputValue({
+                latex: "3",
+                componentIdx: await resolvePathToNodeIdx("n"),
+                core,
+            });
+            await check("＿ ＿ ＿ ＿ ＿ ＿");
 
-        // A longer sequence moves the items after it along.
-        await updateMathInputValue({
-            latex: "3",
-            componentIdx: await resolvePathToNodeIdx("n"),
-            core,
-        });
-        await check("7 8 1 2 3 9");
-
-        await updateMathInputValue({
-            latex: "1",
-            componentIdx: await resolvePathToNodeIdx("n"),
-            core,
-        });
-        await check("7 8 1 9  ");
-    });
+            await updateMathInputValue({
+                latex: "1",
+                componentIdx: await resolvePathToNodeIdx("n"),
+                core,
+            });
+            await check("＿ ＿ ＿ ＿ ＿ ＿");
+        },
+    );
 
     it("index into a group holding a reference to a group whose items contain references", async () => {
         const { core, resolvePathToNodeIdx } = await createTestCore({
@@ -968,7 +983,13 @@ describe("Group tag tests @group2", async () => {
         const stateVariables = await core.returnAllStateVariables(false, true);
         expect(
             stateVariables[await resolvePathToNodeIdx("p")].stateValues.text,
-        ).eq("3 1 5");
-        expect(getDiagnosticsByType(core).warnings).toHaveLength(0);
+        ).eq("＿ ＿ ＿");
+        // `h` stands for the three components of `g`, and an index never
+        // selects one of them (D27)
+        expect(getDiagnosticsByType(core).warnings.map((w) => w.code)).eqls([
+            "doenet-w0188",
+            "doenet-w0188",
+            "doenet-w0188",
+        ]);
     });
 });

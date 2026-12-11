@@ -11,6 +11,7 @@ node_modules
 dist
 dist-ssr
 dist-dev
+dist-cells
 *.local
 
 # Editor directories and files
@@ -82,6 +83,9 @@ packages/prefigure/src/worker/liblouis/generated/*.dis
 
 packages/doenetml-to-pretext-python/doenetml_to_pretext/js-assets/*
 packages/doenetml-print/python/pretext_wasm/core/*
+# PreTeXt's vendored stylesheets live in a `dist` directory, which the rule above would
+# ignore; update_pretext_core.sh must be able to add the new ones.
+!packages/doenetml-print/pretext_core/css/dist
 __pycache__
 .pytest_cache
 *.egg-info
@@ -99,3 +103,13 @@ tmp/
 # (browser.screenshotFailures, on by default). They are failure artifacts,
 # not intentional snapshots, and are trivially re-created by re-running.
 **/test/__screenshots__/
+
+# Cells core and viewer: generated outputs
+packages/cells-core/pkg/
+# scripts/golden-diff.sh output
+packages/cells-core/results/
+packages/cells-core/fixtures/*
+!packages/cells-core/fixtures/sir.doenet
+# The cells core has a `build/` module and a committed Cargo.lock.
+!packages/cells-core/crates/cells-core/src/build/
+!packages/cells-core/Cargo.lock

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { chartXML, FOUR_BARS } from "./chart.helpers";
 import { createTestCore } from "../utils/test-core";
+import { principle } from "../principles/principle";
 import { getDiagnosticsByType } from "../utils/diagnostics";
 import { updateTextInputValue } from "../utils/actions";
 
@@ -57,8 +58,9 @@ describe("chart prefigure tests @group4", async () => {
         it("reports no axis for a chart that was not drawn", async () => {
             // `yMin`/`yMax` report what the chart was drawn with, and nothing
             // was: a number here would describe an axis that is not on screen.
-            // A chart that *was* drawn always has both, so the reading of
-            // `NaN` is unambiguous — it is this case and no other.
+            // A chart that *was* drawn always has both, so a blank (no
+            // value, `null`, is missing: D40) is unambiguous — it is this case
+            // and no other.
             const { core, resolvePathToNodeIdx } = await createTestCore({
                 doenetML: `
     <chart name="c"><number>4</number></chart>
@@ -68,7 +70,7 @@ describe("chart prefigure tests @group4", async () => {
             const sv = await core.returnAllStateVariables(false, true);
             expect(
                 sv[await resolvePathToNodeIdx("bounds")].stateValues.text,
-            ).eq("NaN, NaN");
+            ).eq("＿, ＿");
 
             // The values are still readable: they are what the children say,
             // whatever is done with them.
@@ -97,24 +99,52 @@ describe("chart prefigure tests @group4", async () => {
         });
 
         it("takes an empty type as no type at all", async () => {
-            // Both of these reach the attribute as the empty string rather
-            // than as an absent attribute — `type=""` because that is what was
-            // written, `type="$nope"` because a reference with no referent
-            // supplies nothing. Neither names a chart, so both draw nothing.
-            for (const written of [`type=""`, `type="$nope"`]) {
+            // `type=""` reaches the attribute as the empty string rather than
+            // as an absent attribute, and an empty text referenced does too.
+            // Neither names a chart, so both draw nothing.
+            for (const written of [`type=""`, `type="$t"`]) {
                 const { core, resolvePathToNodeIdx } = await createTestCore({
-                    doenetML: `<chart name="c" ${written}><number>4</number></chart>`,
+                    doenetML: `<text name="t"/><chart name="c" ${written}><number>4</number></chart>`,
                 });
                 const sv = await core.returnAllStateVariables(false, true);
                 const chart = sv[await resolvePathToNodeIdx("c")].stateValues;
 
                 expect(chart.type).eq(null);
                 expect(chart.prefigureXML).eq(null);
-                expect(
-                    getDiagnosticsByType(core).warnings.map((w) => w.code),
-                ).toContain("doenet-w0146");
+                const { warnings } = getDiagnosticsByType(core);
+                expect(warnings.map((d) => d.code)).toContain("doenet-w0146");
             }
         });
+
+        it(
+            "a type naming nothing is the error at load, and the chart is made (DIAGNOSTICS-2.1, DIAGNOSTICS-2.5)",
+            {
+                tags: [
+                    ...principle(
+                        "DIAGNOSTICS-2.1",
+                        "DIAGNOSTICS-2.5",
+                        "DIAGNOSTICS-2.7",
+                    ),
+                    "changed",
+                ],
+            },
+            async () => {
+                // `$nope` names nothing whatever the document does, so it is
+                // an error at load, at the reference, not a type that supplies
+                // nothing (an info before DIAGNOSTICS-2.7). The chart is made with a blank
+                // in its place, which names no chart, so it draws nothing (DIAGNOSTICS-2.8,
+                // DIAGNOSTICS-2.5).
+                const { core, resolvePathToNodeIdx } = await createTestCore({
+                    doenetML: `<chart name="c" type="$nope"><number>4</number></chart>`,
+                });
+                const sv = await core.returnAllStateVariables(false, true);
+                const { errors } = getDiagnosticsByType(core);
+                expect(errors.map((d) => d.code)).eqls(["doenet-e0104"]);
+                const chart = sv[await resolvePathToNodeIdx("c")];
+                expect(chart.componentType).eq("chart");
+                expect(chart.stateValues.prefigureXML).eq(null);
+            },
+        );
 
         it("follows a type that changes while the document is open", async () => {
             // The reason the choice of chart is an attribute rather than a tag
@@ -264,7 +294,7 @@ describe("chart prefigure tests @group4", async () => {
 
             expect(await text("first")).eq("41");
             expect(await text("second")).eq("63");
-            expect(await text("past")).eq("[]");
+            expect(await text("past")).eq("[＿]");
             expect(await text("total")).eq("200");
         });
 

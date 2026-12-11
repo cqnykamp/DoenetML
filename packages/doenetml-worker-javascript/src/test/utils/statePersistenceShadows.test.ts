@@ -288,7 +288,7 @@ describe("a shadow's state is its source's, and is not persisted twice @group4",
         ).eqls([1, 2]);
     });
 
-    it("keeps an adapter's own state", async () => {
+    it("keeps an adapter's own state", { tags: ["internal"] }, async () => {
         // An adapter is linked to what it adapts by an `adapter` dependency,
         // not by `shadows`, and its essential values are its own: a
         // `<boolean>` shown in a `<graph>` through a `<text>` is dragged by an
@@ -392,16 +392,19 @@ describe("a shadow's state is its source's, and is not persisted twice @group4",
         expect(await trip.restored("h", "open")).eq(false);
     });
 
-    it("keeps the submitted marking on a shuffled choice", async () => {
-        // A `<choice>` inside a `<shuffle>` is defined *from* the shuffle's
-        // replacement rather than the other way round: the replacement is the
-        // choice's primary shadow, `submitted` and `hasBeenSubmitted` are
-        // `doNotShadowEssential` on it, and `Choice`'s own inverse definition
-        // refuses to run when a primary shadow exists. So the replacement
-        // holds the only record that the reader submitted this choice, and
-        // dropping it lost the answer's marking on reload -- in the very
-        // composite this change is meant to make safe.
-        const doc = `
+    it(
+        "keeps the submitted marking on a shuffled choice",
+        { tags: ["internal"] },
+        async () => {
+            // A `<choice>` inside a `<shuffle>` is defined *from* the shuffle's
+            // replacement rather than the other way round: the replacement is the
+            // choice's primary shadow, `submitted` and `hasBeenSubmitted` are
+            // `doNotShadowEssential` on it, and `Choice`'s own inverse definition
+            // refuses to run when a primary shadow exists. So the replacement
+            // holds the only record that the reader submitted this choice, and
+            // dropping it lost the answer's marking on reload -- in the very
+            // composite this change is meant to make safe.
+            const doc = `
 <answer name="ans">
   <choiceInput name="ci">
     <shuffle>
@@ -411,30 +414,31 @@ describe("a shadow's state is its source's, and is not persisted twice @group4",
     </shuffle>
   </choiceInput>
 </answer>`;
-        const trip = await roundTrip(doc, async (core, resolve) => {
-            await updateSelectedIndices({
-                componentIdx: await resolve("ci"),
-                selectedIndices: [1],
-                core,
+            const trip = await roundTrip(doc, async (core, resolve) => {
+                await updateSelectedIndices({
+                    componentIdx: await resolve("ci"),
+                    selectedIndices: [1],
+                    core,
+                });
+                await submitAnswer({
+                    componentIdx: await resolve("ans"),
+                    core,
+                });
             });
-            await submitAnswer({
-                componentIdx: await resolve("ans"),
-                core,
-            });
-        });
 
-        async function marks(read: (n: string, v: string) => Promise<any>) {
-            return Promise.all(
-                ["c1", "c2", "c3"].map(async (name) => [
-                    await read(name, "submitted"),
-                    await read(name, "hasBeenSubmitted"),
-                ]),
-            );
-        }
+            async function marks(read: (n: string, v: string) => Promise<any>) {
+                return Promise.all(
+                    ["c1", "c2", "c3"].map(async (name) => [
+                        await read(name, "submitted"),
+                        await read(name, "hasBeenSubmitted"),
+                    ]),
+                );
+            }
 
-        const live = await marks(trip.live);
-        // Exactly one choice was submitted, whichever the shuffle put first.
-        expect(live.filter(([submitted]) => submitted).length).eq(1);
-        expect(await marks(trip.restored)).eqls(live);
-    });
+            const live = await marks(trip.live);
+            // Exactly one choice was submitted, whichever the shuffle put first.
+            expect(live.filter(([submitted]) => submitted).length).eq(1);
+            expect(await marks(trip.restored)).eqls(live);
+        },
+    );
 });

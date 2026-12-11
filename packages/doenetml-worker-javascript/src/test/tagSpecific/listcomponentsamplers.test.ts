@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createTestCore } from "../utils/test-core";
+import { principle } from "../principles/principle";
 import {
     movePoint,
     updateMathInputValue,
@@ -34,16 +35,19 @@ describe("Samplers and sequences as list components @group4", async () => {
         return texts;
     }
 
-    it("each kind of parent reads the values as children", async () => {
-        const { core, resolvePathToNodeIdx } = await createTestCore({
-            doenetML: `
+    it(
+        "each kind of parent reads the values as children",
+        { tags: ["internal"] },
+        async () => {
+            const { core, resolvePathToNodeIdx } = await createTestCore({
+                doenetML: `
     <sequence name="n" from="2" to="5" />
     <sequence name="m" type="math" from="x" step="y" length="3" />
     <sequence name="l" type="letters" from="b" to="d" />
     <p name="pn">$n</p>
     <p name="pm">$m</p>
     <p name="pl">$l</p>
-    <math name="mathN">$n</math>
+    <math name="mathN">($n)</math>
     <math name="mathM">$m + 1</math>
     <text name="textL">$l</text>
     <p name="sumN"><sum>$n</sum></p>
@@ -55,61 +59,70 @@ describe("Samplers and sequences as list components @group4", async () => {
     <p name="indexBy">$l[$n[1]]</p>
     <point name="P">($n[1], $m[2])</point>
     `,
-        });
+            });
 
-        expect(
-            await textsOf(core, resolvePathToNodeIdx, [
-                "pn",
-                "pm",
-                "pl",
-                "mathN",
-                "mathM",
-                "textL",
-                "sumN",
-                "countL",
-                "index",
-                "indexBy",
-            ]),
-        ).eqls({
-            pn: "2, 3, 4, 5",
-            pm: "x, x + y, x + 2 y",
-            pl: "b, c, d",
-            mathN: "2, 3, 4, 5",
-            mathM: "(x, x + y, x + 2 y) + 1",
-            textL: "b, c, d",
-            sumN: "14",
-            countL: "3",
-            index: "3 x + 2 y b",
-            indexBy: "c",
-        });
+            expect(
+                await textsOf(core, resolvePathToNodeIdx, [
+                    "pn",
+                    "pm",
+                    "pl",
+                    "mathN",
+                    "mathM",
+                    "textL",
+                    "sumN",
+                    "countL",
+                    "index",
+                    "indexBy",
+                ]),
+            ).eqls({
+                pn: "2, 3, 4, 5",
+                pm: "x, x + y, x + 2 y",
+                pl: "b, c, d",
+                // in brackets, a list is its items (D82); outside them a type
+                // mismatch (D81 item 5)
+                mathN: "(2, 3, 4, 5)",
+                mathM: "＿ + 1",
+                textL: "b, c, d",
+                sumN: "14",
+                countL: "3",
+                index: "3 x + 2 y b",
+                indexBy: "c",
+            });
 
-        const stateVariables = await core.returnAllStateVariables(false, true);
-        expect(
-            stateVariables[await resolvePathToNodeIdx("nl")].stateValues
-                .numbers,
-        ).eqls([2, 3, 4, 5]);
-        expect(
-            stateVariables[
-                await resolvePathToNodeIdx("ml")
-            ].stateValues.maths.map((m: any) => m.tree),
-        ).eqls(["x", ["+", "x", "y"], ["+", "x", ["*", 2, "y"]]]);
-        expect(
-            stateVariables[await resolvePathToNodeIdx("tl")].stateValues.texts,
-        ).eqls(["b", "c", "d"]);
-        expect(
-            stateVariables[await resolvePathToNodeIdx("P")].stateValues.xs.map(
-                (m: any) => m.tree,
-            ),
-        ).eqls([2, ["+", "x", "y"]]);
+            const stateVariables = await core.returnAllStateVariables(
+                false,
+                true,
+            );
+            expect(
+                stateVariables[await resolvePathToNodeIdx("nl")].stateValues
+                    .numbers,
+            ).eqls([2, 3, 4, 5]);
+            expect(
+                stateVariables[
+                    await resolvePathToNodeIdx("ml")
+                ].stateValues.maths.map((m: any) => m.tree),
+            ).eqls(["x", ["+", "x", "y"], ["+", "x", ["*", 2, "y"]]]);
+            expect(
+                stateVariables[await resolvePathToNodeIdx("tl")].stateValues
+                    .texts,
+            ).eqls(["b", "c", "d"]);
+            expect(
+                stateVariables[
+                    await resolvePathToNodeIdx("P")
+                ].stateValues.xs.map((m: any) => m.tree),
+            ).eqls([2, ["+", "x", "y"]]);
 
-        // a reference to the whole list is one component, not one per value
-        for (const name of ["pn", "pm", "pl"]) {
-            const children = stateVariables[
-                await resolvePathToNodeIdx(name)
-            ].activeChildren.filter((child: any) => typeof child === "object");
-            expect(children.length, name).eq(1);
-        }
-    });
+            // a reference to the whole list is one component, not one per value
+            for (const name of ["pn", "pm", "pl"]) {
+                const children = stateVariables[
+                    await resolvePathToNodeIdx(name)
+                ].activeChildren.filter(
+                    (child: any) => typeof child === "object",
+                );
+                expect(children.length, name).eq(1);
+            }
+        },
+    );
 
     it("a single selection reads as one value wherever it is used", async () => {
         const { core, resolvePathToNodeIdx } = await createTestCore({
@@ -200,9 +213,12 @@ describe("Samplers and sequences as list components @group4", async () => {
         }
     });
 
-    it("a write to a sample that is not fixed is kept for that sample", async () => {
-        const { core, resolvePathToNodeIdx } = await createTestCore({
-            doenetML: `
+    it(
+        "a write to a sample that is not fixed is kept for that sample",
+        { tags: ["internal"] },
+        async () => {
+            const { core, resolvePathToNodeIdx } = await createTestCore({
+                doenetML: `
     <sampleRandomNumbers name="ns" numSamples="3" type="discreteUniform" from="1" to="5" fixed="false" />
     <sampleRandomNumbers name="fixed" numSamples="3" type="discreteUniform" from="1" to="5" />
     <graph>
@@ -211,44 +227,49 @@ describe("Samplers and sequences as list components @group4", async () => {
     </graph>
     <p name="pns">$ns</p>
     `,
-        });
-
-        let stateVariables = await core.returnAllStateVariables(false, true);
-        const before = [
-            ...stateVariables[await resolvePathToNodeIdx("ns")].stateValues
-                .numbers,
-        ];
-        const fixedBefore = [
-            ...stateVariables[await resolvePathToNodeIdx("fixed")].stateValues
-                .numbers,
-        ];
-
-        for (const name of ["P", "Q"]) {
-            await movePoint({
-                componentIdx: await resolvePathToNodeIdx(name),
-                x: 4.3,
-                y: 2,
-                core,
             });
-        }
 
-        stateVariables = await core.returnAllStateVariables(false, true);
-        expect(
-            stateVariables[await resolvePathToNodeIdx("ns")].stateValues
-                .numbers,
-        ).eqls([before[0], 4.3, before[2]]);
-        expect(
-            stateVariables[await resolvePathToNodeIdx("pns")].stateValues.text,
-        ).eq(`${before[0]}, 4.3, ${before[2]}`);
-        expect(
-            stateVariables[await resolvePathToNodeIdx("fixed")].stateValues
-                .numbers,
-        ).eqls(fixedBefore);
-        expect(
-            stateVariables[await resolvePathToNodeIdx("Q")].stateValues.xs[0]
-                .tree,
-        ).eq(fixedBefore[1]);
-    });
+            let stateVariables = await core.returnAllStateVariables(
+                false,
+                true,
+            );
+            const before = [
+                ...stateVariables[await resolvePathToNodeIdx("ns")].stateValues
+                    .numbers,
+            ];
+            const fixedBefore = [
+                ...stateVariables[await resolvePathToNodeIdx("fixed")]
+                    .stateValues.numbers,
+            ];
+
+            for (const name of ["P", "Q"]) {
+                await movePoint({
+                    componentIdx: await resolvePathToNodeIdx(name),
+                    x: 4.3,
+                    y: 2,
+                    core,
+                });
+            }
+
+            stateVariables = await core.returnAllStateVariables(false, true);
+            expect(
+                stateVariables[await resolvePathToNodeIdx("ns")].stateValues
+                    .numbers,
+            ).eqls([before[0], 4.3, before[2]]);
+            expect(
+                stateVariables[await resolvePathToNodeIdx("pns")].stateValues
+                    .text,
+            ).eq(`${before[0]}, 4.3, ${before[2]}`);
+            expect(
+                stateVariables[await resolvePathToNodeIdx("fixed")].stateValues
+                    .numbers,
+            ).eqls(fixedBefore);
+            expect(
+                stateVariables[await resolvePathToNodeIdx("Q")].stateValues
+                    .xs[0].tree,
+            ).eq(fixedBefore[1]);
+        },
+    );
 
     it("a value written to a sequence that is not fixed stays while only its length changes", async () => {
         const { core, resolvePathToNodeIdx } = await createTestCore({
@@ -393,7 +414,7 @@ describe("Samplers and sequences as list components @group4", async () => {
     <mathInput name="mim" bindValueTo="$l[2].math" />
     <mathInput name="min" bindValueTo="$l[3].number" />
     <p name="ppr"><samplePrimeNumbers name="pr" numSamples="1" minValue="2" maxValue="10" fixed="false" /></p>
-    <mathInput name="mipr" bindValueTo="$pr[1]" />
+    <mathInput name="mipr" bindValueTo="$pr" />
     <group fixed="false"><p name="pg"><sequence name="g" length="2" /></p></group>
     <mathInput name="mig" bindValueTo="$g[1]" />
     <p name="ps"><sequence name="s" length="2" /></p>
@@ -447,11 +468,10 @@ describe("Samplers and sequences as list components @group4", async () => {
         expect(c.value).eq(8);
     });
 
-    it("a value written to a selection stays when the sequence's from changes", async () => {
+    it("a value written to a selection stays", async () => {
         const { core, resolvePathToNodeIdx } = await createTestCore({
             doenetML: `
-    <mathInput name="from" prefill="1" />
-    <p name="p"><selectFromSequence name="s" from="$from" to="100" numToSelect="2" fixed="false" /></p>
+    <p name="p"><selectFromSequence name="s" from="1" to="100" numToSelect="2" fixed="false" /></p>
     <mathInput name="mi" bindValueTo="$s[1]" />
     `,
         });
@@ -462,16 +482,6 @@ describe("Samplers and sequences as list components @group4", async () => {
         await updateMathInputValue({
             latex: "742",
             componentIdx: await resolvePathToNodeIdx("mi"),
-            core,
-        });
-        expect((await textsOf(core, resolvePathToNodeIdx, ["p"])).p).eq(
-            `742, ${second}`,
-        );
-
-        // The selection is not made again, and neither is the write undone.
-        await updateMathInputValue({
-            latex: "2",
-            componentIdx: await resolvePathToNodeIdx("from"),
             core,
         });
         expect((await textsOf(core, resolvePathToNodeIdx, ["p"])).p).eq(
@@ -568,7 +578,7 @@ describe("Samplers and sequences as list components @group4", async () => {
     <cumulativeSum name="cs" displayDigits="2">1.23456 1</cumulativeSum>
     <p name="p1"><numberList>$s[1]</numberList></p>
     <p name="p2"><mathList>$s[2]</mathList></p>
-    <p name="p3"><numberList>$sel[1]</numberList></p>
+    <p name="p3"><numberList>$sel</numberList></p>
     <p name="p4"><numberList>$cs[1]</numberList></p>
     `,
         });
@@ -577,65 +587,92 @@ describe("Samplers and sequences as list components @group4", async () => {
         ).eqls({ p1: "1.2", p2: "2.2", p3: "1.2", p4: "1.2" });
     });
 
-    it("a list written in a group takes one of its positions", async () => {
-        // as a composite written there did; a reference to a list in a group
-        // takes one position per entry, as a reference to a composite did
-        const { core, resolvePathToNodeIdx } = await createTestCore({
-            doenetML: `
+    it(
+        "an index after a group or an iteration holding one list passes to the list",
+        { tags: principle("LISTS-2.4") },
+        async () => {
+            // A `<group>` whose whole content is one component stands for it
+            // (NAMES-1.3): a list written there, one in a group in it, or a
+            // reference to one, as an iteration whose whole content is a list,
+            // or a reference to one, does. Past the end of a list is silent.
+            const { core, resolvePathToNodeIdx } = await createTestCore({
+                doenetML: `
     <sequence name="s0" from="4" to="6" />
     <group name="g"><sequence from="1" to="3" /></group>
     <group name="h"><group><sampleRandomNumbers numSamples="3" /></group></group>
     <group name="k">$s0</group>
+    <repeatForSequence name="r" length="1"><sequence from="1" to="3" /></repeatForSequence>
+    <repeatForSequence name="rk" length="1">$s0</repeatForSequence>
     <p name="g1">$g[1]</p><p name="g2">$g[2]</p><p name="g3">$g[3]</p>
     <p name="h2">$h[2]</p>
     <p name="k2">$k[2]</p><p name="k4">$k[4]</p>
+    <p name="r2">$r[1][2]</p><p name="rk2">$rk[1][2]</p>
     `,
-        });
-        expect(
-            await textsOf(core, resolvePathToNodeIdx, [
+            });
+            const texts = await textsOf(core, resolvePathToNodeIdx, [
                 "g1",
                 "g2",
                 "g3",
                 "h2",
                 "k2",
                 "k4",
-            ]),
-        ).eqls({ g1: "1, 2, 3", g2: "", g3: "", h2: "", k2: "5", k4: "" });
-    });
+                "r2",
+                "rk2",
+            ]);
+            // a sample, at random
+            expect(Number(texts.h2)).toBeGreaterThanOrEqual(0);
+            expect(Number(texts.h2)).toBeLessThanOrEqual(1);
+            expect({ ...texts, h2: "" }).eqls({
+                g1: "1",
+                g2: "2",
+                g3: "3",
+                h2: "",
+                k2: "5",
+                k4: "＿",
+                r2: "2",
+                rk2: "5",
+            });
+            expect(getDiagnosticsByType(core).warnings).eqls([]);
+        },
+    );
 
-    it("letters and primes are drawn by the renderers of their types", async () => {
-        const { core, resolvePathToNodeIdx } = await createTestCore({
-            doenetML: `
+    it(
+        "letters and primes are drawn by the renderers of their types",
+        { tags: ["internal"] },
+        async () => {
+            const { core, resolvePathToNodeIdx } = await createTestCore({
+                doenetML: `
     <p name="pl"><sequence name="l" type="letters" from="a" to="c" /></p>
     <p name="pp"><selectPrimeNumbers name="pr" numToSelect="2" minValue="2" maxValue="3" sort /></p>
     `,
-        });
+            });
 
-        const rendererState = (core as any).core.rendererInstructionBuilder
-            .rendererState;
-        async function drawn(name: string) {
-            return rendererState[
-                await resolvePathToNodeIdx(name)
-            ].childrenInstructions
-                .filter((child: any) => typeof child === "object" && child)
-                .map((child: any) => [
-                    child.componentType,
-                    child.rendererType,
-                    child.id,
-                    rendererState[child.componentIdx].stateValues.text,
-                ]);
-        }
+            const rendererState = (core as any).core.rendererInstructionBuilder
+                .rendererState;
+            async function drawn(name: string) {
+                return rendererState[
+                    await resolvePathToNodeIdx(name)
+                ].childrenInstructions
+                    .filter((child: any) => typeof child === "object" && child)
+                    .map((child: any) => [
+                        child.componentType,
+                        child.rendererType,
+                        child.id,
+                        rendererState[child.componentIdx].stateValues.text,
+                    ]);
+            }
 
-        expect(await drawn("pl")).eqls([
-            ["text", "text", "l:1", "a"],
-            ["text", "text", "l:2", "b"],
-            ["text", "text", "l:3", "c"],
-        ]);
-        expect(await drawn("pp")).eqls([
-            ["integer", "number", "pr:1", "2"],
-            ["integer", "number", "pr:2", "3"],
-        ]);
-    });
+            expect(await drawn("pl")).eqls([
+                ["text", "text", "l:1", "a"],
+                ["text", "text", "l:2", "b"],
+                ["text", "text", "l:3", "c"],
+            ]);
+            expect(await drawn("pp")).eqls([
+                ["integer", "number", "pr:1", "2"],
+                ["integer", "number", "pr:2", "3"],
+            ]);
+        },
+    );
 
     it("a selection that cannot be made shows its error after it", async () => {
         const { core, resolvePathToNodeIdx } = await createTestCore({

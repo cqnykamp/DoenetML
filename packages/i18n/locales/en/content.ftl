@@ -270,6 +270,19 @@ answer-submit-label = Check Work
 answer-submit-label-no-correctness = Submit Response
 
 
+## Matching
+##
+## The headings of the two columns of a `<matching>` problem: the items the
+## reader matches, and what they are matched to.
+matching-premises-label = Items
+matching-responses-label = Matches
+
+## The headings of the two columns of a `<cardSort>` problem: the cards not
+## yet in a pile, and the piles the reader has made.
+cardsort-pool-label = Cards
+cardsort-piles-label = Piles
+
+
 ## Sectional blocks
 ##
 ## The word a sectional block calls itself, which the reader sees in its
@@ -590,6 +603,13 @@ ion-name-oxidation-state = { $name } ({ $numeral })
 # message.
 chemistry-invalid-symbol = Invalid Chemical Symbol
 chemistry-invalid-ionic-compound = Invalid Ionic Compound
+
+## Missing values
+
+# Read by a screen reader in place of a missing value, which is shown as a
+# blank (＿): a reference to something that is not there, such as an index
+# past the end of a list. Never shown on screen, so keep it to a word or two.
+missing-value-blank = blank
 
 ## Inputs embedded in math
 

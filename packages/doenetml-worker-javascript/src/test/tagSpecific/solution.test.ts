@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createTestCore } from "../utils/test-core";
 import { PublicDoenetMLCore } from "../../CoreWorker";
+import { updateBooleanInputValue } from "../utils/actions";
 
 const Mock = vi.fn();
 vi.stubGlobal("postMessage", Mock);
@@ -31,6 +32,18 @@ async function closeSolution({
         componentIdx,
         args: {},
     });
+}
+
+/**
+ * The component indices of the component children the renderer is sent for
+ * `parentIdx`, read from the core's renderer state.
+ */
+function renderedChildIndices(core: PublicDoenetMLCore, parentIdx: number) {
+    const rendererState = (core as any).core.rendererInstructionBuilder
+        .rendererState;
+    return rendererState[parentIdx].childrenInstructions
+        .filter((child: any) => child?.componentType)
+        .map((child: any) => child.componentIdx);
 }
 
 describe("Solution tag tests @group4", async () => {
@@ -291,7 +304,7 @@ describe("Solution tag tests @group4", async () => {
         expect(stateVariables[await resolvePathToNodeIdx("p")]).be.undefined;
     });
 
-    it("referenced solution", async () => {
+    it("referenced solution", { tags: ["internal"] }, async () => {
         let { core, resolvePathToNodeIdx } = await createTestCore({
             doenetML: `
   <section name="s1"><solution name="sol">This is the text of the solution.</solution></section>
@@ -323,7 +336,7 @@ describe("Solution tag tests @group4", async () => {
         ]);
     });
 
-    it("extended solution", async () => {
+    it("extended solution", { tags: ["internal"] }, async () => {
         let { core, resolvePathToNodeIdx } = await createTestCore({
             doenetML: `
   <solution name="sol"><p name="p1">This is the text of the solution.</p></solution>
@@ -394,7 +407,7 @@ describe("Solution tag tests @group4", async () => {
         ).eq("More solution");
     });
 
-    it("copied solution", async () => {
+    it("copied solution", { tags: ["internal"] }, async () => {
         let { core, resolvePathToNodeIdx } = await createTestCore({
             doenetML: `
   <solution name="sol"><p name="p1">This is the text of the solution.</p></solution>
@@ -497,9 +510,12 @@ describe("Solution tag tests @group4", async () => {
         ).eq("More solution");
     });
 
-    it("extend section containing solution", async () => {
-        let { core, resolvePathToNodeIdx } = await createTestCore({
-            doenetML: `
+    it(
+        "extend section containing solution",
+        { tags: ["internal"] },
+        async () => {
+            let { core, resolvePathToNodeIdx } = await createTestCore({
+                doenetML: `
     <section name="sec">
         <solution name="sol"><p name="p1">This is the text of the solution.</p></solution>
     </section>
@@ -509,54 +525,62 @@ describe("Solution tag tests @group4", async () => {
     <p name="p11" extend="$sol.p1" />
     <p name="p21" extend="$sec2.sol.p1" />
   `,
-        });
-        let stateVariables = await core.returnAllStateVariables(false, true);
+            });
+            let stateVariables = await core.returnAllStateVariables(
+                false,
+                true,
+            );
 
-        const sol = await resolvePathToNodeIdx("sol");
-        const sol2 = await resolvePathToNodeIdx("sec2.sol");
+            const sol = await resolvePathToNodeIdx("sol");
+            const sol2 = await resolvePathToNodeIdx("sec2.sol");
 
-        expect(stateVariables[sol].activeChildren.length).eq(0);
-        expect(stateVariables[sol2].activeChildren.length).eq(0);
-        expect(stateVariables[await resolvePathToNodeIdx("sol.p1")]).be
-            .undefined;
-        expect(stateVariables[await resolvePathToNodeIdx("sec2.sol.p1")]).be
-            .undefined;
+            expect(stateVariables[sol].activeChildren.length).eq(0);
+            expect(stateVariables[sol2].activeChildren.length).eq(0);
+            expect(stateVariables[await resolvePathToNodeIdx("sol.p1")]).be
+                .undefined;
+            expect(stateVariables[await resolvePathToNodeIdx("sec2.sol.p1")]).be
+                .undefined;
 
-        expect(
-            stateVariables[await resolvePathToNodeIdx("p11")].stateValues.text,
-        ).eq("");
-        expect(
-            stateVariables[await resolvePathToNodeIdx("p21")].stateValues.text,
-        ).eq("");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("p11")].stateValues
+                    .text,
+            ).eq("");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("p21")].stateValues
+                    .text,
+            ).eq("");
 
-        await revealSolution({
-            componentIdx: sol2,
-            core,
-        });
-        stateVariables = await core.returnAllStateVariables(false, true);
+            await revealSolution({
+                componentIdx: sol2,
+                core,
+            });
+            stateVariables = await core.returnAllStateVariables(false, true);
 
-        expect(stateVariables[sol].activeChildren.length).eq(1);
-        expect(stateVariables[sol2].activeChildren.length).eq(1);
+            expect(stateVariables[sol].activeChildren.length).eq(1);
+            expect(stateVariables[sol2].activeChildren.length).eq(1);
 
-        expect(
-            stateVariables[await resolvePathToNodeIdx("sol.p1")].stateValues
-                .text,
-        ).eq("This is the text of the solution.");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("sol.p1")].stateValues
+                    .text,
+            ).eq("This is the text of the solution.");
 
-        expect(
-            stateVariables[await resolvePathToNodeIdx("sec2.sol.p1")]
-                .stateValues.text,
-        ).eq("This is the text of the solution.");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("sec2.sol.p1")]
+                    .stateValues.text,
+            ).eq("This is the text of the solution.");
 
-        expect(
-            stateVariables[await resolvePathToNodeIdx("p11")].stateValues.text,
-        ).eq("This is the text of the solution.");
-        expect(
-            stateVariables[await resolvePathToNodeIdx("p21")].stateValues.text,
-        ).eq("This is the text of the solution.");
-    });
+            expect(
+                stateVariables[await resolvePathToNodeIdx("p11")].stateValues
+                    .text,
+            ).eq("This is the text of the solution.");
+            expect(
+                stateVariables[await resolvePathToNodeIdx("p21")].stateValues
+                    .text,
+            ).eq("This is the text of the solution.");
+        },
+    );
 
-    it("copy section containing solution", async () => {
+    it("copy section containing solution", { tags: ["internal"] }, async () => {
         let { core, resolvePathToNodeIdx } = await createTestCore({
             doenetML: `
     <section name="sec">
@@ -638,4 +662,70 @@ describe("Solution tag tests @group4", async () => {
             stateVariables[await resolvePathToNodeIdx("p21")].stateValues.text,
         ).eq("This is the text of the solution.");
     });
+
+    it(
+        "a hidden solution is not sent to the renderer",
+        { tags: ["internal"] },
+        async () => {
+            let { core, resolvePathToNodeIdx } = await createTestCore({
+                doenetML: `
+  <booleanInput name="hideSol" />
+  <div name="container">
+    <solution name="sol" hide="$hideSol">
+      <p>The solution</p>
+    </solution>
+    <givenAnswer name="ans" hide="$hideSol">
+      <p>The answer</p>
+    </givenAnswer>
+  </div>
+  `,
+            });
+
+            const container = await resolvePathToNodeIdx("container");
+            const sol = await resolvePathToNodeIdx("sol");
+            const ans = await resolvePathToNodeIdx("ans");
+            const hideSol = await resolvePathToNodeIdx("hideSol");
+
+            expect(renderedChildIndices(core, container)).eqls([sol, ans]);
+
+            await updateBooleanInputValue({
+                boolean: true,
+                componentIdx: hideSol,
+                core,
+            });
+            expect(renderedChildIndices(core, container)).eqls([]);
+
+            await updateBooleanInputValue({
+                boolean: false,
+                componentIdx: hideSol,
+                core,
+            });
+            expect(renderedChildIndices(core, container)).eqls([sol, ans]);
+        },
+    );
+
+    it(
+        "solution display mode none: solution is not sent to the renderer",
+        { tags: ["internal"] },
+        async () => {
+            let { core, resolvePathToNodeIdx } = await createTestCore({
+                doenetML: `
+  <div name="container">
+    <p name="p">Before</p>
+    <solution name="sol">
+      <p>The solution</p>
+    </solution>
+  </div>
+  `,
+                flags: { solutionDisplayMode: "none" },
+            });
+
+            expect(
+                renderedChildIndices(
+                    core,
+                    await resolvePathToNodeIdx("container"),
+                ),
+            ).eqls([await resolvePathToNodeIdx("p")]);
+        },
+    );
 });
