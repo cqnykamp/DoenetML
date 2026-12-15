@@ -16,9 +16,11 @@ use super::{Built, Child, CompIdx, Document};
 use crate::build::ScopeId;
 use crate::components::{ActionDecl, AttrKind, Event};
 use crate::dast::NodeId;
+use crate::index::CellIdx;
 use crate::limits::MAX_FOLLOW_UPS;
 use crate::tick::invert::PointRequest;
 use crate::tick::{Request, TickOutcome};
+use math_expressions::Expr;
 
 /// A component as it is known across a rebuild, which numbers the
 /// components anew: its element and the scope it was made in, and for one
@@ -41,7 +43,24 @@ pub struct ActionView<'d> {
     /// Every action carried out in this call, its own and those it called,
     /// with what each is to a component waiting on it.
     fired: &'d RefCell<Vec<(CompIdx, Event)>>,
+    /// The expressions the actions in this call ask for, each for a math
+    /// cell (ADR 0118): stored in the engine when the call is done, each
+    /// then a request for its handle.
+    math: &'d RefCell<Vec<(CellIdx, Expr)>>,
 }
+
+/// What an action call collects: the actions carried out, and the
+/// expressions asked for.
+type Collected = (
+    RefCell<Vec<(CompIdx, Event)>>,
+    RefCell<Vec<(CellIdx, Expr)>>,
+);
+
+/// Where an action call collects them.
+type Sinks<'a> = (
+    &'a RefCell<Vec<(CompIdx, Event)>>,
+    &'a RefCell<Vec<(CellIdx, Expr)>>,
+);
 
 impl ActionView<'_> {
     /// The current value of prop `prop` (a position in the type's table).
@@ -59,6 +78,29 @@ impl ActionView<'_> {
     pub fn holds_math(&self, prop: usize) -> bool {
         let cell = self.doc.comp_cells(self.comp)[prop];
         self.doc.value_types[cell.index()] == crate::program::ValueType::Math
+    }
+
+    /// The expression math prop `prop` holds: none when it holds none (a
+    /// number, NaN).
+    pub(crate) fn math(&self, prop: usize) -> Option<&Expr> {
+        let cell = self.doc.comp_cells(self.comp)[prop];
+        let v = self.doc.cells[cell.index()];
+        (self.holds_math(prop) && !v.is_nan())
+            .then(|| self.doc.math.engine.expr(crate::sym::Handle::from_value(v)))
+    }
+
+    /// A request for expression `e` on math prop `prop` of the component,
+    /// which must be one an action may write, as [`Self::request`]'s: the
+    /// expression is stored when the action is done (ADR 0118).
+    pub(crate) fn request_math(&self, prop: usize, e: Expr) {
+        let cells = self.doc.comp_cells(self.comp);
+        debug_assert!(
+            self.doc
+                .component_type(self.comp)
+                .is_input_prop(cells.len(), prop),
+            "an action requests only what an action or a renderer may write"
+        );
+        self.math.borrow_mut().push((cells[prop], e));
     }
 
     /// A request for `value` on prop `prop` of the component, which must be
@@ -81,6 +123,15 @@ impl ActionView<'_> {
     /// The component's children, in order.
     pub fn children(&self) -> impl Iterator<Item = CompIdx> + '_ {
         self.doc.children(self.comp).filter_map(|k| match k {
+            Child::Component(k) => Some(k),
+            Child::Text(_) => None,
+        })
+    }
+
+    /// Another component's children, in order: a `<parsons>` reaches the
+    /// blocks of an `<anyOrder>` in it.
+    pub fn children_of(&self, comp: CompIdx) -> impl Iterator<Item = CompIdx> + '_ {
+        self.doc.children(comp).filter_map(|k| match k {
             Child::Component(k) => Some(k),
             Child::Text(_) => None,
         })
@@ -201,7 +252,28 @@ impl ActionView<'_> {
     /// when its type lists no such action.
     pub fn act(&self, comp: CompIdx, name: &str) -> Vec<Request> {
         self.doc
-            .run_action(comp, name, &[], self.depth + 1, self.fired)
+            .run_action(comp, name, &[], self.depth + 1, (self.fired, self.math))
+            .unwrap_or_default()
+    }
+
+    /// The id of `text` in the document's strings, as a text cell's value
+    /// (the letters an animation steps to); None when the document has no
+    /// such string: an action makes no string.
+    pub fn text_id(&self, text: &str) -> Option<f64> {
+        let built = &self.doc.built;
+        if let Some(ids) = &built.interned {
+            return ids.get(text).map(|id| id.to_value());
+        }
+        crate::dast::StrId::below(built.strings.len())
+            .find(|&i| built.strings.get(i) == text)
+            .map(|i| i.to_value())
+    }
+
+    /// The requests `comp`'s action `name` makes with `args` (a
+    /// paginator's page): none when its type lists no such action.
+    pub fn act_with(&self, comp: CompIdx, name: &str, args: &[f64]) -> Vec<Request> {
+        self.doc
+            .run_action(comp, name, args, self.depth + 1, (self.fired, self.math))
             .unwrap_or_default()
     }
 
@@ -232,10 +304,11 @@ impl Document {
         if comp.index() >= self.n_components() {
             return TickOutcome::default();
         }
-        let fired = RefCell::new(Vec::new());
-        let Some(requests) = self.run_action(comp, name, args, 0, &fired) else {
+        let (fired, math): Collected = Default::default();
+        let Some(requests) = self.run_action(comp, name, args, 0, (&fired, &math)) else {
             return TickOutcome::default();
         };
+        let requests = self.with_math(requests, math);
         let fired = fired.into_inner();
         // Read before the tick, which may rebuild and number the
         // components anew.
@@ -344,6 +417,7 @@ impl Document {
             if submitted.rebuild_failure.is_some() {
                 out.rebuild_error = submitted.rebuild_error.clone();
                 out.rebuild_failure = submitted.rebuild_failure.clone();
+                out.rebuild_failure_box = submitted.rebuild_failure_box;
             }
             if submitted.rebuilt {
                 out.rebuilt = true;
@@ -384,10 +458,11 @@ impl Document {
                 continue;
             };
             let before = self.conditions();
-            let acted = RefCell::new(Vec::new());
-            let Some(requests) = self.run_action(c, "trigger", &[], 0, &acted) else {
+            let (acted, math): Collected = Default::default();
+            let Some(requests) = self.run_action(c, "trigger", &[], 0, (&acted, &math)) else {
                 continue;
             };
+            let requests = self.with_math(requests, math);
             let acted = self.keyed(&acted.into_inner());
             let mut tick = self.tick(&requests, &[], false);
             self.make_shown_copies(&mut tick);
@@ -415,6 +490,24 @@ impl Document {
         Some(owner)
     }
 
+    /// Record on `out` the rebuild that failed with `error`, refusing
+    /// `refused`: its error, its diagnostic, and where its error box goes.
+    pub(crate) fn refuse(
+        &self,
+        out: &mut crate::TickOutcome,
+        error: &crate::Error,
+        refused: &[Request],
+    ) {
+        out.rebuild_failure = Some(self.rebuild_failure(error, refused));
+        out.rebuild_failure_box = self.refused_input(refused).map(|c| self.rebuild_box(c));
+        out.rebuild_error = Some(error.to_string());
+    }
+
+    /// The input of the first of `refused` that has one.
+    fn refused_input(&self, refused: &[Request]) -> Option<CompIdx> {
+        refused.iter().find_map(|r| self.input_owning(r.cell))
+    }
+
     /// A rebuild that failed with `error` as a diagnostic at the input of
     /// the first of `refused`, the requests it dropped (#3042): a warning
     /// when the change asked for more than the core builds (the document
@@ -424,7 +517,7 @@ impl Document {
         error: &crate::Error,
         refused: &[Request],
     ) -> crate::Diagnostic {
-        let input = refused.iter().find_map(|r| self.input_owning(r.cell));
+        let input = self.refused_input(refused);
         let node = input
             .map(|c| self.components.dast_node[c.index()])
             .filter(|n| !n.is_none());
@@ -561,7 +654,7 @@ impl Document {
         name: &str,
         args: &[f64],
         depth: u32,
-        fired: &RefCell<Vec<(CompIdx, Event)>>,
+        (fired, math): Sinks<'_>,
     ) -> Option<Vec<Request>> {
         if depth > MAX_ACTION_DEPTH || comp.index() >= self.n_components() {
             return None;
@@ -573,8 +666,26 @@ impl Document {
             comp,
             depth,
             fired,
+            math,
         };
         Some((action.run)(&view, args))
+    }
+
+    /// `requests` and a request for each expression in `math`, stored in
+    /// the engine.
+    fn with_math(
+        &mut self,
+        mut requests: Vec<Request>,
+        math: RefCell<Vec<(CellIdx, Expr)>>,
+    ) -> Vec<Request> {
+        for (cell, e) in math.into_inner() {
+            let h = self.math.engine.store(e);
+            requests.push(Request {
+                cell,
+                value: h.to_value(),
+            });
+        }
+        requests
     }
 }
 
@@ -588,6 +699,7 @@ fn fold(out: &mut TickOutcome, tick: TickOutcome) {
     if tick.rebuild_error.is_some() {
         out.rebuild_error = tick.rebuild_error;
         out.rebuild_failure = tick.rebuild_failure;
+        out.rebuild_failure_box = tick.rebuild_failure_box;
     }
     if out.rebuilt || tick.rebuilt {
         out.rebuilt = true;
